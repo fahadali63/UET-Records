@@ -1,94 +1,104 @@
-/* TT Maker design tokens. Light and dark are each chosen, not inverted.
-   Contrast checked: every text token >= 4.5:1 on its surface in both themes. */
-@import '@fontsource-variable/inter';
+/* TT Maker design tokens: bento tiles, charcoal + lime.
+   Light and dark are each chosen, not inverted. Text tokens >= 4.5:1 on tiles; chart marks >= 3:1.
+   Lime has three jobs: --accent (a fill, always with dark text on it), --accent-ink (text),
+   --accent-mark (chart marks). In light mode the text and mark steps are a darker olive. */
+@import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/500.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/poppins/700.css';
 
 :root, [data-theme='light'] {
   color-scheme: light;
-  --bg: #f6f7f9;            /* page */
-  --surface: #ffffff;       /* cards, sidebar */
-  --surface-2: #f2f4f7;     /* table heads, hovers */
-  --surface-3: #e9ecf1;
-  --border: #e4e7ec;
-  --border-strong: #d0d5dd;
-  --text: #101828;
-  --text-2: #475467;
-  --text-3: #667085;
-  --accent: #3b5bdb;
-  --accent-hover: #3049b8;
-  --accent-soft: #eef2ff;
-  --accent-track: #dbe4ff;  /* meter track: lighter step of the accent */
-  --on-accent: #ffffff;
-  --good: #107435;  --good-soft: #e8f5ec;  --good-fill: #2f9e55;
-  --warn: #a35200;  --warn-soft: #fff3e0;  --warn-fill: #f2a531;
-  --bad: #c92a2a;   --bad-soft: #fdecec;   --bad-fill: #e03e3e;
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 8px 24px rgba(16, 24, 40, 0.06);
-  --topbar: rgba(246, 247, 249, 0.82);
+  --bg: #dcdde1;            /* canvas the tiles float on */
+  --surface: #ffffff;       /* tiles */
+  --surface-2: #f3f4f6;     /* rows, insets, hovers */
+  --surface-3: #e7e8eb;
+  --border: #e6e7ea;
+  --border-strong: #cfd1d6;
+  --text: #141517;
+  --text-2: #55585f;
+  --text-3: #6c7078;
+  --accent: #c6f432;        /* lime fill */
+  --accent-hover: #b6e81f;
+  --on-accent: #141517;
+  --accent-ink: #4a7a00;    /* lime-family text on light */
+  --accent-mark: #5f8f00;   /* chart marks on light */
+  --accent-soft: #f1fbd6;
+  --accent-track: #eceef1;  /* meter tracks: neutral, like the reference */
+  --bar: #8f939b;           /* de-emphasised chart bars */
+  --good: #147a3e;  --good-soft: #e6f6ec;  --good-fill: #2fa25a;
+  --warn: #9a5800;  --warn-soft: #fff2dc;  --warn-fill: #f0a12b;
+  --bad: #c0332b;   --bad-soft: #fde9e7;   --bad-fill: #e4473c;
+  --shadow-sm: 0 1px 2px rgba(20, 21, 23, 0.05);
+  --shadow: 0 18px 40px -18px rgba(20, 21, 23, 0.28), 0 2px 6px rgba(20, 21, 23, 0.05);
+  --tip-bg: #141517; --tip-text: #ffffff;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0c0d10;
-  --surface: #15171b;
-  --surface-2: #1b1e23;
-  --surface-3: #23272e;
-  --border: #262a31;
-  --border-strong: #353b45;
-  --text: #eceef2;
-  --text-2: #b3b9c4;
-  --text-3: #8a919e;
-  --accent: #8b9dff;
-  --accent-hover: #a3b1ff;
-  --accent-soft: #1c2340;
-  --accent-track: #262f55;
-  --on-accent: #0c0d10;
-  --good: #4fca74;  --good-soft: #13291b;  --good-fill: #3fb866;
-  --warn: #f2b14c;  --warn-soft: #2c2111;  --warn-fill: #e9a43a;
-  --bad: #ff7b7b;   --bad-soft: #2f1517;   --bad-fill: #f25c5c;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
-  --topbar: rgba(12, 13, 16, 0.8);
+  --bg: #2b2c30;
+  --surface: #1b1c1f;
+  --surface-2: #232428;
+  --surface-3: #2c2e33;
+  --border: #2a2c30;
+  --border-strong: #3a3d43;
+  --text: #f2f2f3;
+  --text-2: #a9abb1;
+  --text-3: #8a8d95;
+  --accent: #c6f432;
+  --accent-hover: #d4f95e;
+  --on-accent: #141517;
+  --accent-ink: #c6f432;
+  --accent-mark: #c6f432;
+  --accent-soft: #2a3215;
+  --accent-track: #2c2e33;
+  --bar: #6b6e76;
+  --good: #5fd38a;  --good-soft: #17291e;  --good-fill: #4cc479;
+  --warn: #f5b849;  --warn-soft: #2e2513;  --warn-fill: #eaa83a;
+  --bad: #ff7a6b;   --bad-soft: #321a18;   --bad-fill: #f2604f;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --tip-bg: #ffffff; --tip-text: #141517;
 }
 
 :root {
-  --r: 12px; --r-sm: 8px; --r-lg: 16px;
-  font: 14px/1.5 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
-  font-feature-settings: 'cv11', 'ss01';
+  --r: 14px; --r-sm: 10px; --r-lg: 22px;
+  font: 13.5px/1.55 Poppins, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box; }
 html { background: var(--bg); color: var(--text); }
 body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); }
-h1, h2, h3, h4 { margin: 0; letter-spacing: -0.015em; font-weight: 650; }
+h1, h2, h3, h4 { margin: 0; letter-spacing: -0.01em; font-weight: 600; }
 p { margin: 0; }
 .num { font-variant-numeric: tabular-nums; }
-.mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; }
+.mono { font-size: 12px; letter-spacing: 0.02em; }
 
 button { font: inherit; color: inherit; cursor: pointer; }
-.btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 550; box-shadow: var(--shadow-sm); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-weight: 500; }
 .btn:hover { background: var(--surface-2); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent-hover); }
 .btn.ghost { background: none; border-color: transparent; box-shadow: none; }
 .btn.ghost:hover { background: var(--surface-2); }
-select, input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); height: 34px; padding: 0 10px; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select, input { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 999px; height: 34px; padding: 0 12px; }
+:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 2px; }
 
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow); }
 .muted { color: var(--text-2); }
 .faint { color: var(--text-3); }
 .small { font-size: 12.5px; }
-.label { font-size: 12px; font-weight: 550; color: var(--text-3); }
+.label { font-size: 12px; font-weight: 500; color: var(--text-3); }
 
 /* code pill, e.g. CS2001 */
-.code { display: inline-block; font: 600 11.5px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.02em; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); padding: 4px 6px; border-radius: 6px; }
+.code { display: inline-block; font: 500 11.5px/1 Poppins, system-ui; letter-spacing: 0.02em; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); padding: 4px 6px; border-radius: 6px; }
 
 /* status badge: always icon/label + colour, never colour alone */
 .badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .badge.good { color: var(--good); background: var(--good-soft); }
 .badge.warn { color: var(--warn); background: var(--warn-soft); }
 .badge.bad { color: var(--bad); background: var(--bad-soft); }
-.badge.accent { color: var(--accent); background: var(--accent-soft); }
+.badge.accent { color: var(--on-accent); background: var(--accent); }
 .badge.neutral { color: var(--text-2); background: var(--surface-2); }
 
-.grade { display: inline-grid; place-items: center; min-width: 32px; height: 24px; padding: 0 7px; border-radius: 6px; font-weight: 700; font-size: 12.5px; background: var(--accent-soft); color: var(--accent); }
+.grade { display: inline-grid; place-items: center; min-width: 34px; height: 24px; padding: 0 8px; border-radius: 999px; font-weight: 600; font-size: 12.5px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); }

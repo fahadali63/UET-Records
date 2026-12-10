@@ -123,12 +123,12 @@
   .empty { padding: 18px; display: grid; gap: 4px; }
   .list { display: grid; gap: 10px; }
   .course { overflow: hidden; scroll-margin-top: 76px; }
-  .course.focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .course.focus { border-color: var(--accent-ink); box-shadow: 0 0 0 3px var(--accent-soft); }
 
   .summary { display: grid; grid-template-columns: minmax(0, 2.2fr) 110px minmax(120px, 1.6fr) 72px 44px 20px; gap: 16px; align-items: center; width: 100%; padding: 14px 18px; border: 0; background: none; text-align: left; color: var(--text); }
   .summary:hover { background: var(--surface-2); }
   .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
-  .ico { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .ico { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); }
   .ico.lab { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
   .nm { display: grid; min-width: 0; line-height: 1.35; }
   .nm b { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -154,7 +154,7 @@
   .lg { display: inline-block; }
   .lg.range { width: 18px; height: 6px; border-radius: 3px; background: var(--accent-track); }
   .lg.avg { width: 2px; height: 12px; background: var(--text-2); }
-  .lg.you { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .lg.you { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-mark); }
 
   .table { border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; background: var(--surface); }
   .tr { display: grid; grid-template-columns: minmax(0, 1.6fr) 100px minmax(120px, 2fr) 64px 64px; gap: 14px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--border); }
@@ -167,7 +167,7 @@
   .range .track { position: absolute; left: 0; right: 0; top: 7px; height: 2px; border-radius: 1px; background: var(--border); }
   .range .band { position: absolute; top: 5px; height: 6px; border-radius: 3px; background: var(--accent-track); }
   .range .avg { position: absolute; top: 2px; height: 12px; width: 2px; margin-left: -1px; background: var(--text-2); border-radius: 1px; }
-  .range .you { position: absolute; top: 3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+  .range .you { position: absolute; top: 3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--accent-mark); box-shadow: 0 0 0 2px var(--surface); }
 
   @media (max-width: 860px) {
     .summary { grid-template-columns: minmax(0, 1fr) auto 20px; row-gap: 10px; }

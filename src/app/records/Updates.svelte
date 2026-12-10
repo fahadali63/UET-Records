@@ -28,7 +28,7 @@
   .item:hover { background: var(--surface-2); }
   .item .t { flex: 1; }
   .item > :global(svg:last-child) { color: var(--text-3); }
-  .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent); }
+  .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent-ink); }
   .empty { display: flex; gap: 14px; align-items: center; padding: 18px; }
   .ic.big { width: 40px; height: 40px; border-radius: 12px; background: var(--good-soft); color: var(--good); }
 </style>

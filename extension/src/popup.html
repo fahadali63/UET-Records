@@ -1,23 +1,23 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
 <style>
-  body { width: 300px; margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #f6f7f9; color: #101828; }
-  header { padding: 14px 16px 6px; } .kicker { font-size: 12px; color: #667085; font-weight: 600; }
-  h1 { font-size: 20px; margin: 2px 0 0; letter-spacing: -.02em; } h1 mark { background: #eef2ff; color: #3b5bdb; padding: 0 6px; border-radius: 6px; }
+  body { width: 300px; margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #dcdde1; color: #141517; }
+  header { padding: 14px 16px 6px; } .kicker { font-size: 12px; color: #55585f; font-weight: 600; }
+  h1 { font-size: 20px; margin: 2px 0 0; letter-spacing: -.02em; } h1 mark { background: #c6f432; color: #141517; padding: 0 6px; border-radius: 6px; }
   main { padding: 8px 16px 16px; display: grid; gap: 8px; }
-  .card { border: 1px solid #e4e7ec; border-radius: 16px; padding: 10px 12px; background: #fff; }
-  .card b { display: block; } .mute { color: #667085; font-size: 12px; }
-  button { font: 600 14px system-ui; border-radius: 999px; padding: 9px 12px; border: 1px solid #e4e7ec; background: #fff; color: #101828; cursor: pointer; }
-  button.primary { background: #3b5bdb; border-color: #3b5bdb; color: #fff; } button.dark { background: #eef2ff; border-color: #dbe4ff; color: #3b5bdb; }
+  .card { border: 1px solid #e6e7ea; border-radius: 16px; padding: 10px 12px; background: #fff; }
+  .card b { display: block; } .mute { color: #55585f; font-size: 12px; }
+  button { font: 600 14px system-ui; border-radius: 999px; padding: 9px 12px; border: 1px solid #cfd1d6; background: #fff; color: #141517; cursor: pointer; }
+  button.primary { background: #c6f432; border-color: #c6f432; color: #141517; } button.dark { background: #f1fbd6; border-color: #dcef9e; color: #4a7a00; }
   button:disabled { opacity: .5; cursor: default; } .row { display: flex; gap: 8px; } .row button { flex: 1; }
   ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; } #status:empty { display: none; }
   @media (prefers-color-scheme: dark) {
-    body { background: #0c0d10; color: #eceef2; }
-    .card, button { background: #15171b; border-color: #262a31; color: #eceef2; }
-    .kicker, .mute { color: #8a919e; }
-    h1 mark { background: #1c2340; color: #8b9dff; }
-    button.primary { background: #8b9dff; border-color: #8b9dff; color: #0c0d10; }
-    button.dark { background: #1c2340; border-color: #262f55; color: #8b9dff; }
+    body { background: #2b2c30; color: #f2f2f3; }
+    .card, button { background: #1b1c1f; border-color: #3a3d43; color: #f2f2f3; }
+    .kicker, .mute { color: #a9abb1; }
+    h1 mark { background: #c6f432; color: #141517; }
+    button.primary { background: #c6f432; border-color: #c6f432; color: #141517; }
+    button.dark { background: #2a3215; border-color: #3d4a1c; color: #c6f432; }
   }
 </style></head>
 <body>

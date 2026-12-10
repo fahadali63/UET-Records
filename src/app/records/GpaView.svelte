@@ -134,7 +134,9 @@
   .empty { padding: 18px; display: grid; gap: 4px; }
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
   .tile { display: grid; gap: 4px; padding: 16px 18px; }
-  .tile.accent { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, var(--border)); }
+  .tile.accent { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .tile.accent .label, .tile.accent .faint { color: color-mix(in srgb, var(--on-accent) 70%, transparent); }
+  .tile.accent .delta.up, .tile.accent .delta.down { color: var(--on-accent); }
   .value { font-size: 30px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; }
   .delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
   .delta.up { color: var(--good); } .delta.down { color: var(--bad); }
@@ -145,16 +147,16 @@
   .chart, .whatif { padding: 16px 18px; }
   .key { display: flex; gap: 14px; }
   .key span, .tip span { display: inline-flex; align-items: center; gap: 6px; }
-  .k { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--accent); }
+  .k { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--accent-mark); }
   .k.cg { border-top: 2px dashed var(--text-2); }
   .plot { position: relative; }
   svg { width: 100%; height: auto; display: block; overflow: visible; touch-action: none; }
   .grid { stroke: var(--border); stroke-width: 1; }
   .tick { fill: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
   .cross { stroke: var(--border-strong); stroke-width: 1; }
-  .sg { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+  .sg { fill: none; stroke: var(--accent-mark); stroke-width: 2; stroke-linejoin: round; }
   .cg { fill: none; stroke: var(--text-2); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; }
-  .sgp { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  .sgp { fill: var(--accent-mark); stroke: var(--surface); stroke-width: 2; }
   .cgp { fill: var(--surface); stroke: var(--text-2); stroke-width: 2; }
   .direct { fill: var(--text); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
   .tip { position: absolute; top: -6px; transform: translateX(-50%); display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 12.5px; pointer-events: none; white-space: nowrap; }
@@ -169,7 +171,7 @@
   .pr select { height: 30px; }
   .result { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .result div { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--r); background: var(--accent-soft); }
-  .result b { font-size: 22px; font-weight: 650; color: var(--accent); }
+  .result b { font-size: 22px; font-weight: 650; color: var(--accent-ink); }
 
   .sec { margin: 24px 0 12px; font-size: 15px; }
   .sems { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }

@@ -40,6 +40,12 @@
     overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', timetable: 'Timetable',
     exams: 'Date sheet', updates: 'Updates', settings: 'Settings', help: 'Help & setup'
   };
+  const SUB: Record<Page, string> = {
+    overview: 'Your semester at a glance', marks: 'Every assessment, the class average and what you need',
+    attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator',
+    timetable: 'Weekly classes with clash warnings', exams: 'Exam dates matched to your program',
+    updates: 'Marks posted or changed on Flex', settings: 'Theme, attendance limit and saved data', help: 'Install the extension and sync your records'
+  };
   const THEMES: { id: ThemeChoice; icon: string; label: string }[] = [
     { id: 'light', icon: 'sun', label: 'Light' }, { id: 'system', icon: 'monitor', label: 'System' }, { id: 'dark', icon: 'moon', label: 'Dark' }
   ];
@@ -50,49 +56,46 @@
   {#if ui.menuOpen}<button class="scrim" aria-label="Close menu" onclick={() => (ui.menuOpen = false)}></button>{/if}
 
   <aside class="side" class:open={ui.menuOpen} aria-label="Main navigation">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">TT</span>
-      <div><b>TT Maker</b><span class="faint small">FAST Lahore</span></div>
-    </div>
+    <button class="tile brand" onclick={() => ui.go('overview')}>ttmaker<i aria-hidden="true"></i></button>
 
-    <nav>
-      {#each groups as g}
-        {#if g.title}<div class="group">{g.title}</div>{/if}
+    <nav class="tile nav">
+      {#each groups as g, gi}
+        {#if gi}<span class="gap"></span>{/if}
         {#each g.items as it}
           <button class="item" aria-current={ui.page === it.id ? 'page' : undefined} onclick={() => ui.go(it.id)}>
-            <Icon name={it.icon} /> <span>{it.label}</span>
-            {#if it.soon}<span class="soon">Soon</span>{/if}
+            <Icon name={it.icon} size={17} /> <span>{it.label}</span>
+            {#if it.soon}<span class="soon">soon</span>{/if}
           </button>
         {/each}
       {/each}
-      <div class="group">More</div>
-      <button class="item" aria-current={ui.page === 'updates' ? 'page' : undefined} onclick={() => ui.go('updates')}>
-        <Icon name="bell" /> <span>Updates</span>
-        {#if rec.changes.length}<span class="count num">{rec.changes.length}</span>{/if}
-      </button>
-      <button class="item" aria-current={ui.page === 'settings' ? 'page' : undefined} onclick={() => ui.go('settings')}><Icon name="settings" /> <span>Settings</span></button>
-      <button class="item" aria-current={ui.page === 'help' ? 'page' : undefined} onclick={() => ui.go('help')}><Icon name="help" /> <span>Help & setup</span></button>
+      <span class="gap"></span>
+      <button class="item" aria-current={ui.page === 'help' ? 'page' : undefined} onclick={() => ui.go('help')}><Icon name="help" size={17} /> <span>Help & setup</span></button>
     </nav>
 
-    <div class="me">
-      <span class="avatar" aria-hidden="true">{(rec.store?.student.rollNo || '··').slice(0, 3)}</span>
-      <div class="who">
-        <b class="num">{rec.store?.student.rollNo || 'Not synced yet'}</b>
-        <span class="small" class:ok={!!rec.extension}><i class="dot"></i>{rec.extension ? 'Flex Saver connected' : 'Offline copy'}</span>
+    <div class="tile nav foot">
+      <button class="item" aria-current={ui.page === 'updates' ? 'page' : undefined} onclick={() => ui.go('updates')}>
+        <Icon name="bell" size={17} /> <span>Updates</span>
+        {#if rec.changes.length}<span class="count num">{String(rec.changes.length).padStart(2, '0')}</span>{/if}
+      </button>
+      <button class="item" aria-current={ui.page === 'settings' ? 'page' : undefined} onclick={() => ui.go('settings')}><Icon name="settings" size={17} /> <span>Settings</span></button>
+      <div class="me">
+        <span class="avatar" aria-hidden="true">{(rec.store?.student.rollNo || '··').slice(0, 3)}</span>
+        <span class="who"><b class="num">{rec.store?.student.rollNo || 'Not synced yet'}</b>
+          <span class="small" class:ok={!!rec.extension}><i class="dot"></i>{rec.extension ? 'Flex Saver on' : 'Offline copy'}</span></span>
       </div>
     </div>
   </aside>
 
   <div class="main">
     <header class="top">
-      <button class="btn ghost iconbtn menu" aria-label="Open menu" onclick={() => (ui.menuOpen = true)}><Icon name="menu" size={18} /></button>
-      <h1>{TITLE[ui.page]}</h1>
-      <label class="search" class:hidden={!searchable}>
+      <button class="tile iconbtn menu" aria-label="Open menu" onclick={() => (ui.menuOpen = true)}><Icon name="menu" size={18} /></button>
+      <div class="title"><h1>{TITLE[ui.page]}</h1><p class="faint">{SUB[ui.page]}</p></div>
+      <label class="tile search" class:hidden={!searchable}>
         <Icon name="search" />
         <input bind:this={search} bind:value={ui.query} placeholder="Search courses" aria-label="Search courses by code, name or section" />
         {#if ui.query}<button class="clear" aria-label="Clear search" onclick={() => (ui.query = '')}><Icon name="x" size={14} /></button>{:else}<kbd>⌘K</kbd>{/if}
       </label>
-      <div class="seg" role="radiogroup" aria-label="Theme">
+      <div class="tile seg" role="radiogroup" aria-label="Theme">
         {#each THEMES as t}
           <button role="radio" aria-checked={theme.choice === t.id} title={t.label} aria-label="{t.label} theme" onclick={() => setTheme(t.id)}><Icon name={t.icon} size={15} /></button>
         {/each}
@@ -119,64 +122,68 @@
 </div>
 
 <style>
-  .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+  .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 20px; max-width: 1440px; margin: 0 auto; padding: 24px 28px 48px 64px; min-height: 100vh; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow); color: var(--text); }
 
-  /* sidebar */
-  .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--border); padding: 16px 12px; overflow-y: auto; }
-  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 18px; }
-  .brand div { display: grid; line-height: 1.25; }
-  .brand b { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
-  .logo { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 750; font-size: 12.5px; letter-spacing: 0.02em; }
-  nav { display: grid; gap: 1px; }
-  .group { font-size: 11.5px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; padding: 16px 10px 6px; }
-  .item { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); font-weight: 520; text-align: left; }
-  .item:hover { background: var(--surface-2); color: var(--text); }
-  .item[aria-current='page'] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  /* sidebar: a column of floating tiles */
+  .side { position: sticky; top: 24px; align-self: start; display: grid; gap: 14px; max-height: calc(100vh - 48px); }
+  .brand { display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 22px; font: 600 19px Poppins, system-ui; letter-spacing: -0.02em; text-align: left; }
+  .brand i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-top: 6px; }
+  .nav { display: grid; gap: 2px; padding: 14px 10px; overflow: visible; }
+  .gap { height: 12px; }
+  .item { position: relative; display: flex; align-items: center; gap: 14px; height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: none; color: var(--text-2); font-weight: 500; text-align: left; }
+  .item:hover { color: var(--text); background: var(--surface-2); }
+  .item[aria-current='page'] { color: var(--text); background: var(--surface-2); }
+  .item[aria-current='page'] :global(svg) { color: var(--accent-ink); }
+  .item[aria-current='page']::before { content: ''; position: absolute; left: -58px; top: 50%; width: 40px; height: 3px; margin-top: -1.5px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent); }
   .item span:first-of-type { flex: 1; }
-  .soon { font-size: 11px; font-weight: 550; color: var(--text-3); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; line-height: 18px; }
-  .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
-  .me { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 12px 8px 4px; border-top: 1px solid var(--border); }
-  .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); font-size: 11.5px; font-weight: 700; color: var(--text-2); }
+  .soon { font-size: 10.5px; font-weight: 500; color: var(--text-3); border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 7px; line-height: 17px; }
+  .count { height: 19px; padding: 0 7px; border-radius: 999px; background: var(--bad-fill); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+  .foot { padding: 10px; }
+  .me { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 10px 6px 2px; border-top: 1px solid var(--border); }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; flex: none; }
   .who { display: grid; line-height: 1.3; min-width: 0; }
-  .who b { font-weight: 600; font-size: 13.5px; }
+  .who b { font-weight: 600; font-size: 13px; }
   .who span { color: var(--text-3); display: flex; align-items: center; gap: 6px; }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
-  .ok .dot { background: var(--good-fill); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
+  .ok .dot { background: var(--accent-mark); }
 
-  /* top bar */
-  .main { min-width: 0; display: flex; flex-direction: column; }
-  .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 28px; background: var(--topbar); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--border); }
-  .top h1 { font-size: 17px; font-weight: 650; margin-right: auto; }
-  .search { display: flex; align-items: center; gap: 8px; width: min(340px, 40vw); height: 36px; padding: 0 8px 0 11px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-3); box-shadow: var(--shadow-sm); }
-  .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  /* header */
+  .main { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+  .top { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+  .title { margin-right: auto; min-width: 0; }
+  .title h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+  .title p { font-size: 12.5px; }
+  .search { display: flex; align-items: center; gap: 8px; width: min(320px, 34vw); height: 44px; padding: 0 10px 0 16px; border-radius: 999px; color: var(--text-3); }
+  .search:focus-within { border-color: var(--accent-mark); }
   .search.hidden { visibility: hidden; }
-  .search input { flex: 1; min-width: 0; border: 0; height: 100%; padding: 0; background: none; outline: none; }
-  kbd { font: 600 11px Inter, system-ui; color: var(--text-3); border: 1px solid var(--border); border-radius: 5px; padding: 2px 5px; background: var(--surface-2); }
-  .clear { border: 0; background: none; color: var(--text-3); display: grid; place-items: center; padding: 2px; border-radius: 4px; }
-  .seg { display: flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2); }
-  .seg button { width: 30px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--text-3); }
+  .search input { flex: 1; min-width: 0; border: 0; height: 100%; padding: 0; background: none; outline: none; border-radius: 0; }
+  kbd { font: 500 11px Poppins, system-ui; color: var(--text-2); border-radius: 999px; padding: 3px 8px; background: var(--surface-2); }
+  .clear { border: 0; background: none; color: var(--text-3); display: grid; place-items: center; padding: 2px; }
+  .seg { display: flex; padding: 4px; gap: 2px; border-radius: 999px; height: 44px; align-items: center; }
+  .seg button { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--text-3); }
   .seg button:hover { color: var(--text); }
-  .seg button[aria-checked='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
-  .iconbtn { width: 36px; padding: 0; justify-content: center; }
+  .seg button[aria-checked='true'] { background: var(--accent); color: var(--on-accent); }
+  .iconbtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
   .menu { display: none; }
 
-  .content { width: 100%; max-width: 1160px; margin: 0 auto; padding: 28px 28px 64px; }
+  .content { min-width: 0; }
   .soon-card { padding: 28px; display: grid; gap: 10px; justify-items: start; max-width: 640px; }
   .soon-card h2 { font-size: 20px; }
+  .scrim { position: fixed; inset: 0; z-index: 30; border: 0; background: rgba(0, 0, 0, 0.45); }
 
-  .scrim { position: fixed; inset: 0; z-index: 30; border: 0; background: rgba(0, 0, 0, 0.4); }
-
+  @media (max-width: 1100px) { .app { padding-left: 28px; } .item[aria-current='page']::before { display: none; } }
   @media (max-width: 960px) {
-    .app { grid-template-columns: 1fr; }
-    .side { position: fixed; z-index: 40; left: 0; top: 0; width: 272px; transform: translateX(-100%); transition: transform 0.2s ease; box-shadow: var(--shadow); }
+    .app { grid-template-columns: 1fr; padding: 12px 12px 40px; gap: 14px; }
+    .side { position: fixed; z-index: 40; left: 0; top: 0; width: 264px; height: 100vh; max-height: none; padding: 12px; align-content: start; overflow-y: auto; background: var(--bg); transform: translateX(-100%); transition: transform 0.2s ease; }
     .side.open { transform: none; }
-    .menu { display: inline-flex; }
-    .top { padding: 0 14px; gap: 8px; }
-    .top h1 { font-size: 16px; }
-    .search { width: auto; flex: 1; }
+    .menu { display: grid; }
+    .top { flex-wrap: wrap; gap: 10px; }
+    .title { order: 1; flex: 1; }
+    .search { order: 3; flex: 1 1 100%; width: auto; }
     .search.hidden { display: none; }
+    .seg { order: 2; }
+    .menu { order: 0; }
     kbd { display: none; }
-    .content { padding: 18px 14px 48px; }
   }
-  @media (max-width: 520px) { .top h1 { display: none; } .search.hidden + .seg { margin-left: auto; } }
 </style>

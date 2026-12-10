@@ -52,7 +52,7 @@
   .inline input { width: 76px; }
   .choices { display: flex; gap: 6px; flex-wrap: wrap; }
   .choice { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-weight: 550; }
-  .choice[aria-checked='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .choice[aria-checked='true'] { border-color: var(--accent-ink); background: var(--accent-soft); color: var(--accent-ink); }
   .warn { color: var(--warn); display: flex; align-items: center; gap: 6px; }
   .danger { color: var(--bad); }
   @media (max-width: 640px) { .row { flex-direction: column; align-items: start; } }
