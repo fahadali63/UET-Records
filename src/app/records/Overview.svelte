@@ -1,132 +1,195 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
+  import Meter from '../Meter.svelte';
   import Help from './Help.svelte';
   import { ui } from '../ui.svelte';
   import { rec, settings } from './state.svelte';
-  import { attendanceSummary, cgpa, estimateGrade, marksSummary, round, sortSemesters } from '../../core/records/calc';
+  import { attendanceSummary, cgpa, estimateGrade, gpa, marksSummary, sortSemesters } from '../../core/records/calc';
+  import { attendanceStatus, fmt, isLab, signed } from './status';
 
   const store = $derived(rec.store);
-
-  // Contour lines for the hero card: wobbly rings around a "peak".
-  const rings = Array.from({ length: 9 }, (_, i) => {
-    const r = 40 + i * 34, pts: string[] = [];
-    for (let k = 0; k <= 64; k++) {
-      const t = (k / 64) * Math.PI * 2;
-      const w = 1 + 0.13 * Math.sin(3 * t + i * 0.7) + 0.07 * Math.cos(5 * t - i);
-      pts.push(`${(540 + Math.cos(t) * r * 1.25 * w).toFixed(1)},${(70 + Math.sin(t) * r * w).toFixed(1)}`);
-    }
-    return 'M' + pts.join('L') + 'Z';
-  });
+  const limit = $derived(settings.attendance);
 
   const rows = $derived(ui.shown.map(c => {
     const s = c.marks ? marksSummary(c.marks) : null;
-    const a = c.attendance ? attendanceSummary(c.attendance, settings.attendance / 100) : null;
-    const updated = rec.changes.some(ch => ch.startsWith(c.code + ' '));
-    return { c, s, a, est: s ? estimateGrade(s) : null, updated };
+    const a = c.attendance ? attendanceSummary(c.attendance, limit / 100) : null;
+    return { c, s, a, st: a ? attendanceStatus(a, limit) : null, est: s ? estimateGrade(s) : null, updated: rec.changes.some(ch => ch.startsWith(c.code + ' ')) };
   }));
-  const lowest = $derived(rows.filter(r => r.a).sort((x, y) => x.a!.percent - y.a!.percent)[0]);
-  const atRisk = $derived(rows.filter(r => r.a && (r.a.belowThreshold || r.a.canMiss < 2)).length);
-  const cg = $derived(store ? (sortSemesters(Object.values(store.transcript)).at(-1)?.cgpa ?? cgpa(Object.values(store.transcript))) : null);
-  const isLab = (code: string, title: string) => /^(CL|EL|DL|SL)/.test(code) || /\blab\b/i.test(title);
+  const all = $derived(ui.courses.map(c => ({ c, a: c.attendance ? attendanceSummary(c.attendance, limit / 100) : null, s: c.marks ? marksSummary(c.marks) : null })));
+  const lowest = $derived(all.filter(r => r.a).sort((x, y) => x.a!.percent - y.a!.percent)[0]);
+
+  const sems = $derived(store ? sortSemesters(Object.values(store.transcript)) : []);
+  const cg = $derived(sems.at(-1)?.cgpa ?? cgpa(sems));
+  const trend = $derived(sems.map(s => s.sgpa ?? gpa(s.courses)).filter((x): x is number => x !== null));
+
+  // Things worth acting on, most urgent first.
+  const attention = $derived.by(() => {
+    const out: { tone: 'bad' | 'warn'; icon: string; text: string; code: string; page: 'attendance' | 'marks' }[] = [];
+    for (const r of all) if (r.a) {
+      const st = attendanceStatus(r.a, limit);
+      if (st.tone !== 'good') out.push({ tone: st.tone, icon: st.icon, text: `${r.c.title}: ${st.label.toLowerCase()} (${fmt(r.a.percent, 0)}%). ${st.detail}.`, code: r.c.code, page: 'attendance' });
+    }
+    for (const r of all) if (r.s && r.s.classAvg !== null && r.s.covered >= 15 && r.s.earned - r.s.classAvg <= -8)
+      out.push({ tone: 'warn', icon: 'dn', text: `${r.c.title}: ${fmt(r.s.classAvg - r.s.earned)} marks below the class average.`, code: r.c.code, page: 'marks' });
+    return out.sort((x, y) => (x.tone === y.tone ? 0 : x.tone === 'bad' ? -1 : 1));
+  });
+
+  // sparkline geometry
+  const SW = 96, SH = 30;
+  const spark = $derived.by(() => {
+    if (trend.length < 2) return null;
+    const lo = Math.min(...trend) - 0.15, hi = Math.max(...trend) + 0.15;
+    const pts = trend.map((v, i) => [4 + (i / (trend.length - 1)) * (SW - 8), SH - 4 - ((v - lo) / (hi - lo)) * (SH - 8)]);
+    return { d: 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(',')).join('L'), last: pts.at(-1)! };
+  });
 </script>
 
 {#if !store || !store.updatedAt}
   <Help />
 {:else}
-  <section class="hero">
-    <svg class="topo" viewBox="0 0 900 340" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
-      {#each rings as d}<path {d} />{/each}
-      <circle cx="540" cy="70" r="7" fill="#fff" stroke="none" />
-    </svg>
-    <div class="live">
-      <span class="ico"><Icon name="book" size={16} /></span><span class="ico"><Icon name="pulse" size={16} /></span>
-      <b>{rec.extension ? 'Live from Flex' : 'Saved copy'}</b>
+  <div class="intro">
+    <div>
+      <h2>{ui.semester}</h2>
+      <p class="muted">Synced from Flex {new Date(store.updatedAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. Saved on this device.</p>
     </div>
-    {#if lowest}
-      <button class="chip pin" onclick={() => ui.go('attendance')}>
-        <Icon name="check" size={15} /> Lowest attendance: {lowest.c.title} <span class="mute">{round(lowest.a!.percent, 0)}%</span>
-      </button>
+    {#if ui.semesters.length > 1}
+      <select bind:value={ui.chosenSemester} aria-label="Semester">{#each ui.semesters as s}<option value={s} selected={s === ui.semester}>{s}</option>{/each}</select>
     {/if}
-    <h2>Your semester in<br>{ui.courses.length} courses</h2>
-    <p>
-      {ui.semester} · saved {new Date(store.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.
-      {#if rec.changes.length}<b>{rec.changes.length} new update{rec.changes.length > 1 ? 's' : ''}</b> on Flex.{/if}
-      {#if atRisk}{atRisk} course{atRisk > 1 ? 's' : ''} near the attendance limit.{:else}Attendance is safe everywhere.{/if}
-    </p>
-    <div class="stats">
-      {#if cg !== null}<span class="chip"><span>CGPA <b>{cg.toFixed(2)}</b></span></span>{/if}
-      {#if rec.changes.length}<button class="chip" onclick={() => ui.go('updates')}><Icon name="bell" size={15} /> See updates</button>{/if}
-      {#if ui.semesters.length > 1}
-        <select class="chip" bind:value={ui.chosenSemester} aria-label="Semester">{#each ui.semesters as s}<option value={s} selected={s === ui.semester}>{s}</option>{/each}</select>
+  </div>
+
+  <section class="tiles">
+    <button class="card tile" onclick={() => ui.go('gpa')}>
+      <span class="label">CGPA</span>
+      <span class="value num">{cg !== null ? cg.toFixed(2) : '–'}</span>
+      {#if spark}
+        <svg class="spark" width={SW} height={SH} viewBox="0 0 {SW} {SH}" role="img" aria-label="SGPA by semester: {trend.map(t => t.toFixed(2)).join(', ')}">
+          <path d={spark.d} />
+          <circle cx={spark.last[0]} cy={spark.last[1]} r="3.5" />
+        </svg>
       {/if}
-    </div>
+      <span class="sub faint">{sems.length ? `${sems.length} semesters on transcript` : 'Open Transcript on Flex'}</span>
+    </button>
+    <button class="card tile" onclick={() => ui.go('marks')}>
+      <span class="label">Courses this semester</span>
+      <span class="value num">{ui.courses.length}</span>
+      <span class="sub faint">{all.filter(r => r.s && r.s.covered > 0).length} with marks posted</span>
+    </button>
+    <button class="card tile" onclick={() => ui.go('attendance')}>
+      <span class="label">Lowest attendance</span>
+      {#if lowest}
+        {@const st = attendanceStatus(lowest.a!, limit)}
+        <span class="value num">{fmt(lowest.a!.percent, 0)}%</span>
+        <span class="sub"><span class="badge {st.tone}"><Icon name={st.icon} size={13} />{st.label}</span> <span class="faint ell">{lowest.c.title}</span></span>
+      {:else}
+        <span class="value">–</span><span class="sub faint">Open Attendance on Flex</span>
+      {/if}
+    </button>
+    <button class="card tile" onclick={() => ui.go('updates')}>
+      <span class="label">New on Flex</span>
+      <span class="value num">{rec.changes.length}</span>
+      <span class="sub faint">{rec.changes.length ? 'marks posted or changed' : "You're up to date"}</span>
+    </button>
   </section>
 
-  <section class="table card">
-    <div class="th">
-      <span class="ticon"><Icon name="grid" size={17} /></span>
-      <div><h3>This semester</h3><span class="mute small">{ui.courses.length} courses{rec.changes.length ? `, ${rec.changes.length} with new marks` : ''}{ui.query ? ` · ${rows.length} match “${ui.query}”` : ''}</span></div>
+  {#if attention.length}
+    <section class="card attention">
+      <h3>Needs attention</h3>
+      {#each attention as a}
+        <button class="att-row" onclick={() => ui.go(a.page, a.code)}>
+          <span class="ic {a.tone}"><Icon name={a.icon} size={15} /></span>
+          <span>{a.text}</span>
+          <Icon name="chevron" />
+        </button>
+      {/each}
+    </section>
+  {/if}
+
+  <section class="card table">
+    <div class="thead">
+      <h3>Courses</h3>
+      <span class="faint small">{ui.query ? `${rows.length} of ${ui.courses.length} match “${ui.query}”` : `${ui.courses.length} courses`}</span>
     </div>
-    <div class="row head mute small"><span>Course</span><span>Marks so far</span><span>Attendance</span><span>Estimate</span></div>
-    {#each rows as { c, s, a, est, updated } (c.code)}
-      <button class="row" class:sel={updated} onclick={() => ui.go('marks', c.code)}>
+    <div class="row head label">
+      <span>Course</span><span>Marks so far</span><span>vs class</span><span>Attendance</span><span>Estimate</span>
+    </div>
+    {#each rows as { c, s, a, st, est, updated } (c.code)}
+      <button class="row" onclick={() => ui.go('marks', c.code)}>
         <span class="course">
-          <span class="thumb" class:lab={isLab(c.code, c.title)}><Icon name={isLab(c.code, c.title) ? 'lab' : 'book'} size={18} /></span>
-          <span class="nm"><b>{c.title}</b><span class="mute small">{c.code}{c.section ? ' · ' + c.section : ''}</span></span>
+          <span class="ico" class:lab={isLab(c.code, c.title)}><Icon name={isLab(c.code, c.title) ? 'flask' : 'book'} /></span>
+          <span class="nm"><b>{c.title}{#if updated}<span class="badge accent new">New</span>{/if}</b><span class="faint small"><span class="mono">{c.code}</span>{c.section ? ' · ' + c.section : ''}</span></span>
         </span>
-        <span data-l="Marks">{#if s && s.covered}<b>{round(s.earned)}</b><span class="mute">&nbsp;/ {round(s.covered)}</span>{:else}<span class="mute">–</span>{/if}</span>
-        <span data-l="Attendance">{#if a}<span class="att" class:coral={a.belowThreshold} class:amber={!a.belowThreshold && a.canMiss < 2}>{round(a.percent, 0)}%</span>{:else}<span class="mute">–</span>{/if}</span>
-        <span data-l="Estimate">{#if est?.absolute && s && s.covered >= 10}<span class="grade">{est.absolute}</span>{:else}<span class="mute">–</span>{/if}{#if updated}<span class="new">new</span>{/if}</span>
+        <span class="cell" data-l="Marks so far">
+          {#if s && s.covered}
+            <span class="num"><b>{fmt(s.earned)}</b><span class="faint">&nbsp;/ {fmt(s.covered)}</span></span>
+            <Meter value={s.earned} extent={s.covered} marker={s.classAvg} height={6} label="{fmt(s.earned)} of {fmt(s.covered)} graded marks; class average {fmt(s.classAvg)}" />
+          {:else}<span class="faint">Nothing graded</span>{/if}
+        </span>
+        <span class="cell num" data-l="vs class">
+          {#if s && s.classAvg !== null && s.covered}<span class:up={s.earned >= s.classAvg} class:down={s.earned < s.classAvg} class="delta"><Icon name={s.earned >= s.classAvg ? 'up' : 'dn'} size={13} />{signed(s.earned - s.classAvg)}</span>{:else}<span class="faint">–</span>{/if}
+        </span>
+        <span class="cell" data-l="Attendance">
+          {#if a && st}<span class="num att"><b>{fmt(a.percent, 0)}%</b></span><span class="badge {st.tone}"><Icon name={st.icon} size={13} />{st.label}</span>{:else}<span class="faint">–</span>{/if}
+        </span>
+        <span class="cell" data-l="Estimate">{#if est?.absolute && s && s.covered >= 10}<span class="grade">{est.absolute}</span>{:else}<span class="faint">–</span>{/if}</span>
       </button>
     {:else}
-      <p class="mute small pad">No course matches “{ui.query}”.</p>
+      <p class="empty faint">No course matches “{ui.query}”.</p>
     {/each}
   </section>
 {/if}
 
 <style>
-  .hero {
-    position: relative; overflow: hidden; border-radius: 24px; padding: 24px 28px 26px; margin-bottom: 18px;
-    background:
-      radial-gradient(90% 120% at 95% 0%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 55%),
-      linear-gradient(115deg, #eef6e8 0%, #d6ebcd 45%, #a9d39d 80%, #6fae73 100%);
-    border: 1px solid rgba(255, 255, 255, 0.8);
-  }
-  .topo { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: rgba(255, 255, 255, 0.75); stroke-width: 1.2; pointer-events: none; }
-  .live { position: relative; display: flex; align-items: center; gap: 4px; font-size: 14px; }
-  .live b { margin-left: 8px; font-weight: 600; }
-  .ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--green-900); color: #fff; }
-  .ico + .ico { margin-left: -6px; box-shadow: 0 0 0 2px #e7f3e2; }
-  .pin { position: absolute; right: 24px; top: 22px; border: 1px solid #fff; }
-  .pin:hover { background: #fff; }
-  h2 { position: relative; font-size: clamp(32px, 5vw, 52px); line-height: 1.02; letter-spacing: -0.035em; margin: 44px 0 12px; color: var(--ink); }
-  .hero p { position: relative; max-width: 560px; margin: 0; color: #2c4434; }
-  .stats { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-  .stats .chip { border-color: #fff; }
-  select.chip { padding: 5px 10px; }
+  .intro { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  .intro h2 { font-size: 24px; letter-spacing: -0.02em; }
+  .intro p { margin-top: 2px; }
 
-  .table { padding: 8px 10px 10px; border-radius: 24px; }
-  .th { display: flex; align-items: center; gap: 12px; padding: 12px 10px 14px; }
-  .th h3 { font-size: 19px; }
-  .ticon { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); display: grid; place-items: center; color: var(--green-700); }
-  .row { display: grid; grid-template-columns: minmax(0, 2.4fr) 1fr 1fr 1fr; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 12px 12px; font-weight: 400; }
-  .row.head { background: var(--green-50); border: 0; border-radius: 12px; padding: 9px 12px; font-weight: 600; }
-  button.row:hover { background: var(--green-50); }
-  .row.sel { background: var(--green-100); border-radius: 14px; border-top-color: transparent; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .tile { container-type: inline-size; position: relative; display: grid; gap: 4px; align-content: start; text-align: left; padding: 16px 18px; color: var(--text); }
+  .tile:hover { border-color: var(--border-strong); }
+  .value { font-size: 30px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; }
+  .sub { display: flex; align-items: center; gap: 6px; font-size: 12.5px; min-width: 0; }
+  .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .spark { position: absolute; right: 16px; top: 34px; fill: none; }
+  .spark path { stroke: var(--text-3); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .spark circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  @container (max-width: 250px) { .spark { display: none; } }
+
+  .attention { padding: 6px 8px 8px; margin-bottom: 16px; }
+  .attention h3, .thead h3 { font-size: 14.5px; font-weight: 650; }
+  .attention h3 { padding: 10px 10px 6px; }
+  .att-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: var(--r-sm); color: var(--text); }
+  .att-row:hover { background: var(--surface-2); }
+  .att-row > span:nth-child(2) { flex: 1; }
+  .att-row > :global(svg:last-child) { color: var(--text-3); }
+  .ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; }
+  .ic.bad { background: var(--bad-soft); color: var(--bad); } .ic.warn { background: var(--warn-soft); color: var(--warn); }
+
+  .table { overflow: hidden; }
+  .thead { display: flex; align-items: baseline; gap: 10px; padding: 16px 18px 12px; }
+  .row { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.4fr) 0.8fr minmax(0, 1.3fr) 0.7fr; gap: 18px; align-items: center; width: 100%; padding: 12px 18px; border: 0; border-top: 1px solid var(--border); background: none; text-align: left; color: var(--text); }
+  .row.head { background: var(--surface-2); padding-top: 9px; padding-bottom: 9px; }
+  button.row:hover { background: var(--surface-2); }
   .course { display: flex; align-items: center; gap: 12px; min-width: 0; }
-  .thumb { flex: none; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: linear-gradient(140deg, #e9f3e4, #cfe4c6); color: var(--green-900); }
-  .thumb.lab { background: linear-gradient(140deg, #1d3b29, #3f7350); color: #e7f3e2; }
-  .nm { display: grid; min-width: 0; } .nm b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .att { font-weight: 700; color: var(--green-700); } .att.amber { color: var(--amber); } .att.coral { color: var(--coral); }
-  .grade { display: inline-grid; place-items: center; min-width: 34px; height: 26px; border-radius: 999px; background: var(--green-100); color: var(--green-900); font-weight: 700; font-size: 13px; padding: 0 8px; }
-  .new { margin-left: 6px; font-size: 11px; font-weight: 700; color: #fff; background: var(--green-700); border-radius: 999px; padding: 2px 7px; }
-  .pad { padding: 10px 12px; }
-  @media (max-width: 700px) {
-    .pin { position: relative; right: auto; top: auto; margin-top: 14px; text-align: left; font-size: 12.5px; }
-    h2 { margin-top: 18px; }
-    .row { grid-template-columns: 1fr 1fr 1fr; }
+  .ico { flex: none; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .ico.lab { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
+  .nm { display: grid; min-width: 0; line-height: 1.35; }
+  .nm b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .new { margin-left: 8px; height: 18px; font-size: 11px; vertical-align: 1px; }
+  .cell { display: grid; gap: 6px; justify-items: start; }
+  .cell :global(.meter) { max-width: 160px; }
+  .att { display: inline; }
+  .cell:has(.att) { display: flex; align-items: center; gap: 10px; }
+  .delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+  .delta.up { color: var(--good); } .delta.down { color: var(--bad); }
+  .empty { padding: 16px 18px; border-top: 1px solid var(--border); }
+
+  @media (max-width: 1040px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 760px) {
+    .row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
     .row .course { grid-column: 1 / -1; }
     .row.head { display: none; }
-    .row > span[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--mute); }
+    .cell[data-l]::before { content: attr(data-l); font-size: 11.5px; color: var(--text-3); font-weight: 550; }
+    .cell:has(.att) { display: grid; }
+    .intro { flex-direction: column; align-items: start; }
   }
 </style>

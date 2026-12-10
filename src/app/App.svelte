@@ -3,8 +3,7 @@
   import Icon from './Icon.svelte';
   import { ui, type Page } from './ui.svelte';
   import { rec, connect } from './records/state.svelte';
-  import { attendanceSummary, round } from '../core/records/calc';
-  import { settings } from './records/state.svelte';
+  import { theme, setTheme, type ThemeChoice } from './theme.svelte';
   import Overview from './records/Overview.svelte';
   import MarksView from './records/MarksView.svelte';
   import AttendanceView from './records/AttendanceView.svelte';
@@ -16,176 +15,168 @@
   let search: HTMLInputElement;
   onMount(() => {
     connect();
-    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); search.focus(); } };
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); search.focus(); search.select(); }
+      if (e.key === 'Escape' && document.activeElement === search) { ui.query = ''; search.blur(); }
+    };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   });
 
-  const nav: { group: string; items: { id: Page; label: string; icon: string; soon?: boolean }[] }[] = [
-    { group: 'Workspace', items: [
-      { id: 'overview', label: 'Overview', icon: 'grid' },
+  type Item = { id: Page; label: string; icon: string; soon?: boolean };
+  const groups: { title: string; items: Item[] }[] = [
+    { title: '', items: [{ id: 'overview', label: 'Overview', icon: 'home' }] },
+    { title: 'Records', items: [
       { id: 'marks', label: 'Marks', icon: 'marks' },
-      { id: 'attendance', label: 'Attendance', icon: 'check' },
+      { id: 'attendance', label: 'Attendance', icon: 'calendar' },
       { id: 'gpa', label: 'GPA', icon: 'chart' }
     ] },
-    { group: 'Schedule', items: [
+    { title: 'Schedule', items: [
       { id: 'timetable', label: 'Timetable', icon: 'clock', soon: true },
-      { id: 'exams', label: 'Date sheet', icon: 'exam', soon: true }
+      { id: 'exams', label: 'Date sheet', icon: 'sheet', soon: true }
     ] }
   ];
-
-  const HEAD: Record<Page, [string, string]> = {
-    overview: ['Semester Overview', 'Marks, attendance and grades from Flex in one place. Saved on this device, open even when Flex is down.'],
-    marks: ['Marks', 'Every assessment, the class average, and what you need for your target grade.'],
-    attendance: ['Attendance', 'How many more classes you can miss, course by course.'],
-    gpa: ['GPA', 'Your transcript, and a what-if calculator for this semester.'],
-    timetable: ['Timetable', 'Your weekly classes with clash warnings, updated automatically.'],
-    exams: ['Date sheet', 'Your exam dates, matched to your program.'],
-    updates: ['Updates', 'Marks posted or changed on Flex since you last looked.'],
-    settings: ['Settings', 'Attendance limit, target grade and your saved data.'],
-    help: ['Help', 'How to install the Flex Saver extension and use the app on your phone.']
+  const TITLE: Record<Page, string> = {
+    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', timetable: 'Timetable',
+    exams: 'Date sheet', updates: 'Updates', settings: 'Settings', help: 'Help & setup'
   };
-
-  const initials = $derived((rec.store?.student.rollNo || 'Me').replace('-', '').slice(0, 3));
-  const isLab = (code: string, title: string) => /^(CL|EL|DL|SL)/.test(code) || /\blab\b/i.test(title);
+  const THEMES: { id: ThemeChoice; icon: string; label: string }[] = [
+    { id: 'light', icon: 'sun', label: 'Light' }, { id: 'system', icon: 'monitor', label: 'System' }, { id: 'dark', icon: 'moon', label: 'Dark' }
+  ];
+  const searchable = $derived(['overview', 'marks', 'attendance'].includes(ui.page));
 </script>
 
-<div class="page"><div class="stage">
+<div class="app">
   {#if ui.menuOpen}<button class="scrim" aria-label="Close menu" onclick={() => (ui.menuOpen = false)}></button>{/if}
-  <aside class="side" class:open={ui.menuOpen}>
-    <button class="brand" onclick={() => ui.go('overview')}>
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 5v14M12 11h8M16 11v8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none" /></svg>
-      TT Maker
-    </button>
 
-    {#each nav as g}
-      <div class="group">{g.group}</div>
-      {#each g.items as it}
-        <button class="nav" aria-current={ui.page === it.id ? 'page' : undefined} onclick={() => ui.go(it.id)}>
-          <Icon name={it.icon} /> {it.label} {#if it.soon}<span class="soon">soon</span>{/if}
-        </button>
-      {/each}
-      <hr />
-    {/each}
-
-    {#if ui.courses.length}
-      <div class="group">Courses</div>
-      <div class="courses">
-        {#each ui.courses as c (c.code)}
-          {@const a = c.attendance ? attendanceSummary(c.attendance, settings.attendance / 100) : null}
-          <button class="course" title="{c.title} ({c.code})" onclick={() => ui.go('marks', c.code)}>
-            <span class="tile" class:lab={isLab(c.code, c.title)}><Icon name={isLab(c.code, c.title) ? 'lab' : 'book'} size={14} /></span>
-            <span class="cn">{c.title}</span>
-            {#if a}<span class="pct" class:amber={!a.belowThreshold && a.canMiss < 2} class:coral={a.belowThreshold}>{round(a.percent, 0)}%</span>{/if}
-          </button>
-        {/each}
-      </div>
-      <hr />
-    {/if}
-
-    <div class="group">Desk</div>
-    <button class="nav" aria-current={ui.page === 'updates' ? 'page' : undefined} onclick={() => ui.go('updates')}>
-      <Icon name="bell" /> Updates {#if rec.changes.length}<span class="badge">{rec.changes.length}</span>{/if}
-    </button>
-    <div class="group">Account</div>
-    <button class="nav" aria-current={ui.page === 'settings' ? 'page' : undefined} onclick={() => ui.go('settings')}><Icon name="settings" /> Settings</button>
-    <button class="nav" aria-current={ui.page === 'help' ? 'page' : undefined} onclick={() => ui.go('help')}><Icon name="help" /> Help</button>
-
-    <button class="me" onclick={() => ui.go('settings')}>
-      <span class="avatar">{initials}</span>
-      <span class="ct"><b>{rec.store?.student.rollNo || 'Your records'}</b><span class="mute small">{rec.extension ? 'Flex Saver connected' : 'Saved on this device'}</span></span>
-      <Icon name="chevrons" size={16} />
-    </button>
-  </aside>
-
-  <main class="panel">
-    <div class="top">
-      <button class="menu" aria-label="Open menu" onclick={() => (ui.menuOpen = true)}><Icon name="menu" /></button>
-      <label class="search">
-        <Icon name="search" />
-        <input bind:this={search} bind:value={ui.query} placeholder="Search courses by code, name or section" aria-label="Search courses" />
-        <kbd>⌘K</kbd>
-      </label>
+  <aside class="side" class:open={ui.menuOpen} aria-label="Main navigation">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">TT</span>
+      <div><b>TT Maker</b><span class="faint small">FAST Lahore</span></div>
     </div>
 
-    <header class="head">
-      <h1>{HEAD[ui.page][0]}</h1>
-      <p class="mute">{HEAD[ui.page][1]}</p>
+    <nav>
+      {#each groups as g}
+        {#if g.title}<div class="group">{g.title}</div>{/if}
+        {#each g.items as it}
+          <button class="item" aria-current={ui.page === it.id ? 'page' : undefined} onclick={() => ui.go(it.id)}>
+            <Icon name={it.icon} /> <span>{it.label}</span>
+            {#if it.soon}<span class="soon">Soon</span>{/if}
+          </button>
+        {/each}
+      {/each}
+      <div class="group">More</div>
+      <button class="item" aria-current={ui.page === 'updates' ? 'page' : undefined} onclick={() => ui.go('updates')}>
+        <Icon name="bell" /> <span>Updates</span>
+        {#if rec.changes.length}<span class="count num">{rec.changes.length}</span>{/if}
+      </button>
+      <button class="item" aria-current={ui.page === 'settings' ? 'page' : undefined} onclick={() => ui.go('settings')}><Icon name="settings" /> <span>Settings</span></button>
+      <button class="item" aria-current={ui.page === 'help' ? 'page' : undefined} onclick={() => ui.go('help')}><Icon name="help" /> <span>Help & setup</span></button>
+    </nav>
+
+    <div class="me">
+      <span class="avatar" aria-hidden="true">{(rec.store?.student.rollNo || '··').slice(0, 3)}</span>
+      <div class="who">
+        <b class="num">{rec.store?.student.rollNo || 'Not synced yet'}</b>
+        <span class="small" class:ok={!!rec.extension}><i class="dot"></i>{rec.extension ? 'Flex Saver connected' : 'Offline copy'}</span>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <button class="btn ghost iconbtn menu" aria-label="Open menu" onclick={() => (ui.menuOpen = true)}><Icon name="menu" size={18} /></button>
+      <h1>{TITLE[ui.page]}</h1>
+      <label class="search" class:hidden={!searchable}>
+        <Icon name="search" />
+        <input bind:this={search} bind:value={ui.query} placeholder="Search courses" aria-label="Search courses by code, name or section" />
+        {#if ui.query}<button class="clear" aria-label="Clear search" onclick={() => (ui.query = '')}><Icon name="x" size={14} /></button>{:else}<kbd>⌘K</kbd>{/if}
+      </label>
+      <div class="seg" role="radiogroup" aria-label="Theme">
+        {#each THEMES as t}
+          <button role="radio" aria-checked={theme.choice === t.id} title={t.label} aria-label="{t.label} theme" onclick={() => setTheme(t.id)}><Icon name={t.icon} size={15} /></button>
+        {/each}
+      </div>
     </header>
 
-    {#if ui.page === 'overview'}<Overview />
-    {:else if ui.page === 'marks'}<MarksView />
-    {:else if ui.page === 'attendance'}<AttendanceView />
-    {:else if ui.page === 'gpa'}<GpaView />
-    {:else if ui.page === 'updates'}<Updates />
-    {:else if ui.page === 'settings'}<Settings />
-    {:else if ui.page === 'help'}<Help />
-    {:else}
-      <div class="card soonCard">
-        <b>Coming next</b>
-        <p class="mute">The timetable and date sheet from the prototype are being moved here: they'll update automatically from the official files, warn about clashes, and match lab exams to your program.</p>
-      </div>
-    {/if}
-  </main>
-</div></div>
+    <main class="content">
+      {#if ui.page === 'overview'}<Overview />
+      {:else if ui.page === 'marks'}<MarksView />
+      {:else if ui.page === 'attendance'}<AttendanceView />
+      {:else if ui.page === 'gpa'}<GpaView />
+      {:else if ui.page === 'updates'}<Updates />
+      {:else if ui.page === 'settings'}<Settings />
+      {:else if ui.page === 'help'}<Help />
+      {:else}
+        <div class="card soon-card">
+          <span class="badge accent">Coming next</span>
+          <h2>{TITLE[ui.page]}</h2>
+          <p class="muted">The timetable and date sheet from the prototype are moving here. They'll update automatically from the official files, warn about clashes and match lab exams to your program.</p>
+        </div>
+      {/if}
+    </main>
+  </div>
+</div>
 
 <style>
-  /* One glass frame holds both columns; the white panel sits inset inside it. */
-  .page { padding: 28px; min-height: 100vh; }
-  .stage {
-    display: grid; grid-template-columns: 264px minmax(0, 1fr); align-items: start;
-    max-width: 1360px; margin: 0 auto; padding: 12px; min-height: calc(100vh - 56px);
-    background: var(--side); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.75); border-radius: 34px;
-    box-shadow: 0 20px 60px rgba(22, 39, 28, 0.12);
-  }
-  .side {
-    padding: 14px 10px 6px 6px; display: flex; flex-direction: column; gap: 2px;
-    position: sticky; top: 40px; max-height: calc(100vh - 80px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(22, 39, 28, 0.15) transparent;
-  }
-  .brand { display: flex; align-items: center; gap: 8px; border: 0; background: none; font-size: 21px; font-weight: 700; letter-spacing: -0.03em; padding: 4px 8px 14px; color: var(--green-900); }
-  .brand:hover { background: none; }
-  .group { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 8px 10px 3px; }
-  hr { border: 0; border-top: 1px solid rgba(22, 39, 28, 0.08); margin: 8px 8px; width: auto; }
-  .nav { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 1px solid transparent; background: none; border-radius: 14px; padding: 8px 12px; font-weight: 600; color: #34463a; }
-  .nav:hover { background: rgba(255, 255, 255, 0.55); border-color: transparent; }
-  .nav[aria-current='page'] { background: #fff; color: var(--ink); box-shadow: 0 2px 10px rgba(22, 39, 28, 0.08); }
-  .nav :global(svg) { color: var(--green-700); flex: none; }
-  .nav .badge { margin-left: auto; }
-  .soon { margin-left: auto; font-size: 11px; color: var(--mute); background: rgba(255, 255, 255, 0.7); border-radius: 999px; padding: 1px 8px; }
-  .courses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .course { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 12px; padding: 5px 8px; font-weight: 500; font-size: 14px; }
-  .cn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pct { font-size: 12px; font-weight: 700; color: var(--green-700); }
-  .pct.amber { color: var(--amber); } .pct.coral { color: var(--coral); }
-  .course:hover { background: rgba(255, 255, 255, 0.55); border-color: transparent; }
-  .tile { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: #fff; color: var(--green-700); box-shadow: 0 1px 4px rgba(22, 39, 28, 0.08); }
-  .tile.lab { background: var(--green-100); }
-  .ct { display: grid; min-width: 0; }
-  .ct b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
-  .me { margin-top: 12px; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 18px; padding: 10px 12px; }
-  .me :global(svg) { margin-left: auto; color: var(--mute); }
-  .avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--green-100); color: var(--green-900); font-weight: 700; font-size: 13px; }
+  .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
 
-  .panel { background: var(--panel); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 26px; box-shadow: var(--shadow); padding: 22px 30px 36px; min-width: 0; min-height: calc(100vh - 82px); }
-  .top { display: flex; gap: 10px; align-items: center; }
-  .menu { display: none; border-radius: 14px; padding: 9px; }
-  .search { flex: 1; display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 16px; color: var(--mute); box-shadow: 0 1px 2px rgba(22, 39, 28, 0.04); }
-  .search input { flex: 1; border: 0; outline: 0; padding: 8px 0; background: none; min-width: 0; }
-  kbd { font: 600 12px 'Manrope Variable', system-ui; background: var(--green-50); border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; color: var(--ink); }
-  .head { margin: 26px 0 20px; }
-  .head h1 { font-size: clamp(28px, 3.4vw, 38px); line-height: 1.05; }
-  .head p { margin: 6px 0 0; }
-  .soonCard p { margin: 6px 0 0; }
+  /* sidebar */
+  .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--border); padding: 16px 12px; overflow-y: auto; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 18px; }
+  .brand div { display: grid; line-height: 1.25; }
+  .brand b { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+  .logo { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 750; font-size: 12.5px; letter-spacing: 0.02em; }
+  nav { display: grid; gap: 1px; }
+  .group { font-size: 11.5px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; padding: 16px 10px 6px; }
+  .item { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); font-weight: 520; text-align: left; }
+  .item:hover { background: var(--surface-2); color: var(--text); }
+  .item[aria-current='page'] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .item span:first-of-type { flex: 1; }
+  .soon { font-size: 11px; font-weight: 550; color: var(--text-3); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; line-height: 18px; }
+  .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
+  .me { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 12px 8px 4px; border-top: 1px solid var(--border); }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); font-size: 11.5px; font-weight: 700; color: var(--text-2); }
+  .who { display: grid; line-height: 1.3; min-width: 0; }
+  .who b { font-weight: 600; font-size: 13.5px; }
+  .who span { color: var(--text-3); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+  .ok .dot { background: var(--good-fill); }
 
-  @media (max-width: 900px) {
-    .page { padding: 8px; }
-    .stage { grid-template-columns: 1fr; padding: 6px; border-radius: 26px; }
-    .panel { padding: 14px 16px 28px; border-radius: 22px; min-height: 0; }
-    .menu { display: inline-grid; place-items: center; }
-    kbd { display: none; }
-    .side { position: fixed; z-index: 20; left: 0; top: 0; height: 100vh; max-height: none; width: 284px; padding: 18px 14px; border-radius: 0 22px 22px 0; transform: translateX(-105%); transition: transform .2s; background: rgba(236, 242, 233, 0.97); }
+  /* top bar */
+  .main { min-width: 0; display: flex; flex-direction: column; }
+  .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 28px; background: var(--topbar); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--border); }
+  .top h1 { font-size: 17px; font-weight: 650; margin-right: auto; }
+  .search { display: flex; align-items: center; gap: 8px; width: min(340px, 40vw); height: 36px; padding: 0 8px 0 11px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-3); box-shadow: var(--shadow-sm); }
+  .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .search.hidden { visibility: hidden; }
+  .search input { flex: 1; min-width: 0; border: 0; height: 100%; padding: 0; background: none; outline: none; }
+  kbd { font: 600 11px Inter, system-ui; color: var(--text-3); border: 1px solid var(--border); border-radius: 5px; padding: 2px 5px; background: var(--surface-2); }
+  .clear { border: 0; background: none; color: var(--text-3); display: grid; place-items: center; padding: 2px; border-radius: 4px; }
+  .seg { display: flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2); }
+  .seg button { width: 30px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--text-3); }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-checked='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  .iconbtn { width: 36px; padding: 0; justify-content: center; }
+  .menu { display: none; }
+
+  .content { width: 100%; max-width: 1160px; margin: 0 auto; padding: 28px 28px 64px; }
+  .soon-card { padding: 28px; display: grid; gap: 10px; justify-items: start; max-width: 640px; }
+  .soon-card h2 { font-size: 20px; }
+
+  .scrim { position: fixed; inset: 0; z-index: 30; border: 0; background: rgba(0, 0, 0, 0.4); }
+
+  @media (max-width: 960px) {
+    .app { grid-template-columns: 1fr; }
+    .side { position: fixed; z-index: 40; left: 0; top: 0; width: 272px; transform: translateX(-100%); transition: transform 0.2s ease; box-shadow: var(--shadow); }
     .side.open { transform: none; }
-    .scrim { position: fixed; inset: 0; z-index: 15; background: rgba(22, 39, 28, 0.25); border: 0; border-radius: 0; }
+    .menu { display: inline-flex; }
+    .top { padding: 0 14px; gap: 8px; }
+    .top h1 { font-size: 16px; }
+    .search { width: auto; flex: 1; }
+    .search.hidden { display: none; }
+    kbd { display: none; }
+    .content { padding: 18px 14px 48px; }
   }
+  @media (max-width: 520px) { .top h1 { display: none; } .search.hidden + .seg { margin-left: auto; } }
 </style>

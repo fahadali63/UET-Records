@@ -1,86 +1,184 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import { ui } from '../ui.svelte';
   import { rec } from './state.svelte';
   import { GRADE_POINTS, cgpa, estimateGrade, gpa, marksSummary, sortSemesters } from '../../core/records/calc';
+  import { signed } from './status';
 
   const sems = $derived(rec.store ? sortSemesters(Object.values(rec.store.transcript)) : []);
   const current = $derived(ui.courses.filter(c => c.marks));
-  const done = new Set<string>();
-  // What-if: this semester's courses, each with a guessed grade and credits.
+  const nowCgpa = $derived(sems.at(-1)?.cgpa ?? cgpa(sems));
+  const computed = $derived(cgpa(sems));
+  const earnedCredits = $derived(sems.reduce((t, s) => t + (s.creditsEarned ?? s.courses.reduce((u, c) => u + (c.grade !== 'F' && c.credits ? c.credits : 0), 0)), 0));
+  const f2 = (x: number | null | undefined) => (x == null ? '–' : x.toFixed(2));
+
+  /* ---- what-if ---- */
+  const seeded = new Set<string>();
   let plan = $state<Record<string, { grade: string; credits: number }>>({});
   $effect(() => {
-    for (const c of current) if (!done.has(c.code)) {
-      done.add(c.code);
+    for (const c of current) if (!seeded.has(c.code)) {
+      seeded.add(c.code);
       plan[c.code] = { grade: estimateGrade(marksSummary(c.marks!)).absolute ?? 'B', credits: /^(CL|EL|DL|SL)/.test(c.code) ? 1 : 3 };
     }
   });
   const planned = $derived(current.filter(c => plan[c.code]).map(c => ({ code: c.code, ...plan[c.code] })));
   const projSgpa = $derived(gpa(planned));
   const projCgpa = $derived(cgpa(sems, planned));
-  const nowCgpa = $derived(cgpa(sems));
-  const shownCgpa = $derived(sems.at(-1)?.cgpa ?? nowCgpa);
   const grades = Object.keys(GRADE_POINTS);
-  const f2 = (x: number | null | undefined) => (x == null ? '–' : x.toFixed(2));
+
+  /* ---- trend chart: SGPA and CGPA on one 0–4 GPA axis ---- */
+  const W = 640, H = 220, L = 34, R = 16, T = 14, B = 30;
+  const pts = $derived(sems.map(s => ({ name: s.semester, sg: s.sgpa ?? gpa(s.courses), cg: s.cgpa })));
+  const vals = $derived(pts.flatMap(p => [p.sg, p.cg]).filter((v): v is number => v != null));
+  const lo = $derived(Math.max(0, Math.floor((Math.min(...vals, 4) - 0.25) * 2) / 2));
+  const hi = $derived(Math.min(4, Math.ceil((Math.max(...vals, 0) + 0.25) * 2) / 2));
+  const x = (i: number) => (pts.length < 2 ? L + (W - L - R) / 2 : L + (i / (pts.length - 1)) * (W - L - R));
+  const y = (v: number) => T + (1 - (v - lo) / Math.max(0.5, hi - lo)) * (H - T - B);
+  const ticks = $derived(Array.from({ length: Math.round((hi - lo) / 0.5) + 1 }, (_, i) => lo + i * 0.5));
+  const line = (key: 'sg' | 'cg') => pts.map((p, i) => (p[key] == null ? '' : `${x(i).toFixed(1)},${y(p[key]!).toFixed(1)}`)).filter(Boolean).join(' ');
+  let hover = $state<number | null>(null);
+  function move(e: PointerEvent) {
+    const svg = e.currentTarget as SVGSVGElement, r = svg.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    let best = 0; pts.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i; });
+    hover = best;
+  }
 </script>
 
-<div class="top">
-  <article class="card dark">
-    <div class="kicker">CGPA now</div>
-    <div class="huge">{f2(shownCgpa)}</div>
-    {#if sems.length && nowCgpa !== null && sems.at(-1)?.cgpa != null && Math.abs(nowCgpa - sems.at(-1)!.cgpa!) > 0.02}
-      <div class="small soft">Worked out from your grades: {f2(nowCgpa)}. Flex may round or count repeated courses differently.</div>
-    {/if}
-    {#if !sems.length}<div class="small soft">Open the Transcript page on Flex to save your grades.</div>{/if}
-  </article>
+{#if !sems.length && !current.length}
+  <div class="card empty"><b>No transcript saved yet</b><p class="muted small">Open the Transcript page on Flex with the extension installed.</p></div>
+{:else}
+  <section class="tiles">
+    <div class="card tile"><span class="label">CGPA</span><span class="value num">{f2(nowCgpa)}</span>
+      <span class="faint small">{computed !== null && nowCgpa !== null && Math.abs(computed - nowCgpa) > 0.02 ? `Worked out from grades: ${f2(computed)}` : 'As shown on Flex'}</span></div>
+    <div class="card tile"><span class="label">Last SGPA</span><span class="value num">{f2(pts.at(-1)?.sg)}</span><span class="faint small">{pts.at(-1)?.name ?? '–'}</span></div>
+    <div class="card tile"><span class="label">Credits earned</span><span class="value num">{earnedCredits || '–'}</span><span class="faint small">{sems.length} semester{sems.length === 1 ? '' : 's'}</span></div>
+    <div class="card tile accent"><span class="label">Projected CGPA</span><span class="value num">{f2(projCgpa)}</span>
+      <span class="small">{#if projCgpa !== null && nowCgpa !== null}<span class:up={projCgpa >= nowCgpa} class:down={projCgpa < nowCgpa} class="delta"><Icon name={projCgpa >= nowCgpa ? 'up' : 'dn'} size={13} />{signed(projCgpa - nowCgpa, 2)}</span> with the what-if below{:else}<span class="faint">Set grades below</span>{/if}</span></div>
+  </section>
 
-  {#if current.length}
-    <article class="card whatif">
-      <div class="wh"><b>What if: this semester</b><span class="proj">SGPA <b>{f2(projSgpa)}</b> · CGPA <b>{f2(projCgpa)}</b></span></div>
-      <p class="small mute">Pick the grade you expect in each course. The starting guesses come from your marks so far.</p>
-      <div class="plan">
-        {#each current as c (c.code)}
-          {#if plan[c.code]}
-            <div class="pr">
-              <span class="t"><b>{c.title}</b><span class="mute small">{c.code}</span></span>
-              <label class="small"><input type="number" min="0" max="4" bind:value={plan[c.code].credits} aria-label="Credit hours for {c.code}"> cr</label>
-              <select bind:value={plan[c.code].grade} aria-label="Expected grade for {c.code}">{#each grades as g}<option>{g}</option>{/each}</select>
+  <div class="two">
+    {#if pts.length}
+      <section class="card chart">
+        <div class="head"><h3>GPA by semester</h3>
+          <span class="key faint small" aria-hidden="true"><span><i class="k sg"></i>SGPA</span><span><i class="k cg"></i>CGPA</span></span></div>
+        <div class="plot">
+          <svg viewBox="0 0 {W} {H}" role="img" aria-label="GPA by semester. {pts.map(p => `${p.name}: SGPA ${f2(p.sg)}, CGPA ${f2(p.cg)}`).join('; ')}"
+            onpointermove={move} onpointerleave={() => (hover = null)}>
+            {#each ticks as t}
+              <line class="grid" x1={L} x2={W - R} y1={y(t)} y2={y(t)} />
+              <text class="tick" x={L - 8} y={y(t) + 4} text-anchor="end">{t.toFixed(1)}</text>
+            {/each}
+            {#each pts as p, i}<text class="tick" x={x(i)} y={H - 8} text-anchor="middle">{p.name.replace(/(Fall|Spring|Summer) (\d{2})(\d{2})/, (_, a, __, b) => `${a.slice(0, 2) === 'Su' ? 'Sum' : a.slice(0, 3)} ’${b}`)}</text>{/each}
+            {#if hover !== null}<line class="cross" x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} />{/if}
+            <polyline class="cg" points={line('cg')} />
+            <polyline class="sg" points={line('sg')} />
+            {#each pts as p, i}
+              {#if p.cg != null}<circle class="cgp" cx={x(i)} cy={y(p.cg)} r={hover === i ? 5 : 4} />{/if}
+              {#if p.sg != null}<circle class="sgp" cx={x(i)} cy={y(p.sg)} r={hover === i ? 5.5 : 4.5} />{/if}
+            {/each}
+            {#if pts.at(-1)?.sg != null && hover === null}
+              <text class="direct" x={x(pts.length - 1) - 10} y={y(pts.at(-1)!.sg!) - 10} text-anchor="end">{f2(pts.at(-1)!.sg)}</text>
+            {/if}
+          </svg>
+          {#if hover !== null}
+            <div class="tip" style="left:{Math.min(82, Math.max(18, (x(hover) / W) * 100))}%">
+              <b>{pts[hover].name}</b>
+              <span><i class="k sg"></i>SGPA <b class="num">{f2(pts[hover].sg)}</b></span>
+              <span><i class="k cg"></i>CGPA <b class="num">{f2(pts[hover].cg)}</b></span>
             </div>
           {/if}
-        {/each}
-      </div>
-    </article>
-  {/if}
-</div>
+        </div>
+      </section>
+    {/if}
 
-<div class="sems">
-  {#each [...sems].reverse() as s (s.semester)}
-    <article class="card">
-      <header><b>{s.semester}</b><span class="small">SGPA <b>{f2(s.sgpa ?? gpa(s.courses))}</b>{#if s.cgpa !== null} · CGPA {f2(s.cgpa)}{/if}</span></header>
-      {#each s.courses as c}
-        <div class="cr"><span class="mute small">{c.code}</span><span>{c.title}</span><span class="mute small">{c.credits ?? ''} cr</span><span class="g">{c.grade}</span></div>
+    {#if current.length}
+      <section class="card whatif">
+        <div class="head"><h3>What if: this semester</h3></div>
+        <p class="faint small">Pick the grade you expect. Starting guesses come from your marks so far.</p>
+        <div class="plan">
+          {#each current as c (c.code)}
+            {#if plan[c.code]}
+              <div class="pr">
+                <span class="nm"><b>{c.title}</b><span class="faint small mono">{c.code}</span></span>
+                <label class="cr"><input class="num" type="number" min="0" max="4" bind:value={plan[c.code].credits} aria-label="Credit hours for {c.code}"><span class="faint small">cr</span></label>
+                <select bind:value={plan[c.code].grade} aria-label="Expected grade for {c.code}">{#each grades as g}<option>{g}</option>{/each}</select>
+              </div>
+            {/if}
+          {/each}
+        </div>
+        <div class="result">
+          <div><span class="label">Projected SGPA</span><b class="num">{f2(projSgpa)}</b></div>
+          <div><span class="label">Projected CGPA</span><b class="num">{f2(projCgpa)}</b></div>
+        </div>
+      </section>
+    {/if}
+  </div>
+
+  {#if sems.length}
+    <h3 class="sec">Transcript</h3>
+    <div class="sems">
+      {#each [...sems].reverse() as s (s.semester)}
+        <section class="card sem">
+          <div class="semh"><b>{s.semester}</b><span class="small faint num">SGPA <b class="ink">{f2(s.sgpa ?? gpa(s.courses))}</b>{#if s.cgpa !== null} · CGPA <b class="ink">{f2(s.cgpa)}</b>{/if}</span></div>
+          {#each s.courses as c}
+            <div class="cr-row"><span class="mono faint">{c.code}</span><span class="t">{c.title}</span><span class="faint small num">{c.credits ?? ''} cr</span><span class="grade">{c.grade}</span></div>
+          {/each}
+        </section>
       {/each}
-    </article>
-  {/each}
-</div>
+    </div>
+  {/if}
+{/if}
 
 <style>
-  .top { display: grid; gap: 14px; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); margin-bottom: 14px; }
-  @media (max-width: 800px) { .top { grid-template-columns: 1fr; } }
-  article { border-radius: 22px; padding: 18px 20px; }
-  .dark { background: linear-gradient(150deg, #1d3b29, #2f5d40); color: #fff; border: 0; }
-  .dark .kicker { color: #b9d4bd; }
-  .huge { font-size: 60px; font-weight: 800; letter-spacing: -0.05em; line-height: 1; margin: 8px 0; }
-  .soft { color: #cfe3d1; }
-  .whatif { background: linear-gradient(150deg, #f3f8f0, #e2f0dc); border-color: var(--green-200); }
-  .wh { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; }
-  .proj { font-size: 18px; }
-  .whatif p { margin: 4px 0 10px; }
+  .empty { padding: 18px; display: grid; gap: 4px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .tile { display: grid; gap: 4px; padding: 16px 18px; }
+  .tile.accent { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, var(--border)); }
+  .value { font-size: 30px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; }
+  .delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+  .delta.up { color: var(--good); } .delta.down { color: var(--bad); }
+
+  .two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  h3 { font-size: 14.5px; font-weight: 650; }
+  .chart, .whatif { padding: 16px 18px; }
+  .key { display: flex; gap: 14px; }
+  .key span, .tip span { display: inline-flex; align-items: center; gap: 6px; }
+  .k { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--accent); }
+  .k.cg { border-top: 2px dashed var(--text-2); }
+  .plot { position: relative; }
+  svg { width: 100%; height: auto; display: block; overflow: visible; touch-action: none; }
+  .grid { stroke: var(--border); stroke-width: 1; }
+  .tick { fill: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .cross { stroke: var(--border-strong); stroke-width: 1; }
+  .sg { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+  .cg { fill: none; stroke: var(--text-2); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; }
+  .sgp { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  .cgp { fill: var(--surface); stroke: var(--text-2); stroke-width: 2; }
+  .direct { fill: var(--text); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tip { position: absolute; top: -6px; transform: translateX(-50%); display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 12.5px; pointer-events: none; white-space: nowrap; }
+
+  .whatif p { margin-bottom: 10px; }
   .plan { display: grid; gap: 6px; }
-  .pr { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; background: rgba(255, 255, 255, 0.8); border-radius: 12px; padding: 6px 8px 6px 12px; }
-  .pr .t { display: grid; min-width: 0; } .pr .t b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pr input { width: 56px; padding: 4px 8px; }
-  .sems { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
-  header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
-  .cr { display: grid; grid-template-columns: 70px 1fr auto 40px; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; align-items: center; }
-  .g { justify-self: end; font-weight: 800; background: var(--green-100); color: var(--green-900); border-radius: 999px; padding: 1px 8px; font-size: 13px; }
+  .pr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 6px 6px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); }
+  .pr .nm { display: grid; min-width: 0; line-height: 1.3; }
+  .pr .nm b { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cr { display: flex; align-items: center; gap: 4px; }
+  .cr input { width: 48px; height: 30px; padding: 0 6px; }
+  .pr select { height: 30px; }
+  .result { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .result div { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--r); background: var(--accent-soft); }
+  .result b { font-size: 22px; font-weight: 650; color: var(--accent); }
+
+  .sec { margin: 24px 0 12px; font-size: 15px; }
+  .sems { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .sem { padding: 6px 16px 10px; }
+  .semh { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0; }
+  .ink { color: var(--text); }
+  .cr-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 40px 36px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); }
+  .cr-row .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cr-row .grade { justify-self: end; }
+
+  @media (max-width: 1040px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two { grid-template-columns: 1fr; } }
 </style>

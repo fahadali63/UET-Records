@@ -5,22 +5,30 @@
 </script>
 
 {#if rec.changes.length}
-  <div class="card list">
+  <section class="card list">
+    <div class="head"><h3>New on Flex</h3><button class="btn" onclick={ackChanges}><Icon name="ok" /> Mark all as seen</button></div>
     {#each [...rec.changes].reverse() as c}
       <button class="item" onclick={() => ui.go('marks', c.split(' ')[0])}>
-        <span class="ic"><Icon name="bell" size={16} /></span><span>{c}</span>
+        <span class="ic"><Icon name="bell" size={15} /></span><span class="t">{c}</span><Icon name="chevron" />
       </button>
     {/each}
-  </div>
-  <button class="primary" onclick={ackChanges}>Mark all as seen</button>
+  </section>
 {:else}
-  <div class="card empty"><b>You're up to date</b><p class="mute small">New or changed marks show up here after the extension saves a Flex page.</p></div>
+  <div class="card empty">
+    <span class="ic big"><Icon name="ok" size={20} /></span>
+    <div><b>You're up to date</b><p class="muted small">New or changed marks show up here after the extension saves a Flex page.</p></div>
+  </div>
 {/if}
 
 <style>
-  .list { padding: 6px; margin-bottom: 14px; }
-  .item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; border-radius: 12px; background: none; font-weight: 500; padding: 10px; }
-  .item + .item { border-top: 1px solid var(--line); border-radius: 0; }
-  .ic { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--green-100); color: var(--green-900); }
-  .empty p { margin: 4px 0 0; }
+  .list { overflow: hidden; }
+  .head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 18px; }
+  h3 { font-size: 14.5px; }
+  .item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--border); background: none; padding: 12px 18px; color: var(--text); }
+  .item:hover { background: var(--surface-2); }
+  .item .t { flex: 1; }
+  .item > :global(svg:last-child) { color: var(--text-3); }
+  .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent); }
+  .empty { display: flex; gap: 14px; align-items: center; padding: 18px; }
+  .ic.big { width: 40px; height: 40px; border-radius: 12px; background: var(--good-soft); color: var(--good); }
 </style>
