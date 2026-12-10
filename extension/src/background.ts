@@ -10,7 +10,7 @@ async function load(): Promise<{ store: RecordsStore | null; changes: string[] }
 }
 
 async function badge(changes: string[]) {
-  await chrome.action.setBadgeBackgroundColor({ color: '#9BE564' });
+  await chrome.action.setBadgeBackgroundColor({ color: '#2F5D40' });
   await chrome.action.setBadgeText({ text: changes.length ? String(Math.min(changes.length, 99)) : '' });
 }
 

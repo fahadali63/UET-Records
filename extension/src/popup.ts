@@ -37,7 +37,7 @@ $('sync').addEventListener('click', async () => {
   refresh();
 });
 
-$('open').addEventListener('click', () => chrome.tabs.create({ url: __APP_ORIGINS__[0] + '/#records' }));
+$('open').addEventListener('click', () => chrome.tabs.create({ url: __APP_ORIGINS__[0] + '/#overview' }));
 
 $('export').addEventListener('click', async () => {
   const r: RecordsReply = await chrome.runtime.sendMessage({ type: 'getRecords' });
