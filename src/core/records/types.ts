@@ -22,6 +22,7 @@ export interface Assessment {
 export interface CourseMarks {
   code: string;
   title: string;
+  section?: string;
   semester: string;
   assessments: Assessment[];
 }
@@ -37,6 +38,7 @@ export interface AttendanceEntry {
 export interface CourseAttendance {
   code: string;
   title: string;
+  section?: string;
   semester: string;
   entries: AttendanceEntry[];
   /** Percentage as shown by Flex, if the page prints one. */

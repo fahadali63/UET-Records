@@ -2,6 +2,7 @@
   import type { CourseAttendance } from '../../core/records/types';
   import { attendanceSummary, round } from '../../core/records/calc';
   import { settings, saveSettings } from './state.svelte';
+  import { nameOf } from './names';
 
   let { attendance }: { attendance: CourseAttendance[] } = $props();
 
@@ -20,7 +21,7 @@
     {#each rows as { a, s } (a.code)}
       <article class="card" class:lime={!s.belowThreshold && s.canMiss >= 2} class:warn={!s.belowThreshold && s.canMiss < 2} class:coral={s.belowThreshold}>
         <header>
-          <div><b>{a.title || a.code}</b><div class="small mute">{a.code}</div></div>
+          <div><b>{nameOf(a).title}</b><div class="small mute">{a.code}{nameOf(a).section ? ' · ' + nameOf(a).section : ''}</div></div>
           <span class="pct">{round(s.percent)}%</span>
         </header>
         <p class="small">

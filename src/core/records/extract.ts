@@ -110,16 +110,26 @@ function labelsAround(el: Element, doc: Document, maxUp = 8): string[] {
   return found.filter(Boolean);
 }
 
-function courseFor(el: Element, doc: Document): { code: string; title: string } {
+function courseFor(el: Element, doc: Document): { code: string; title: string; section: string } {
   for (const t of labelsAround(el, doc)) {
     const m = t.match(CODE_RE);
     if (m) {
       const code = (m[1] + m[2]).toUpperCase();
-      const title = norm(t.replace(m[0], '').replace(/^[\s\-:–|()]+|[\s\-:–|()]+$/g, ''));
-      return { code, title };
+      return { code, ...splitTitle(t.replace(m[0], '')) };
     }
   }
-  return { code: '', title: '' };
+  return { code: '', title: '', section: '' };
+}
+
+/** "- Data Structures - Lab (BCS-3A)" -> { title: "Data Structures - Lab", section: "BCS-3A" }.
+ *  Also repairs titles saved by older versions, e.g. "Data Structures (BCS-3A". */
+export function splitTitle(raw: string): { title: string; section: string } {
+  let t = norm(raw).replace(/^[\s\-:–|]+/, '');
+  let section = '';
+  const s = t.match(/\(\s*([A-Z]{2,4}-\d+[A-Z0-9/-]*)\s*\)?\s*$/i);
+  if (s) { section = s[1].toUpperCase(); t = t.slice(0, s.index); }
+  t = t.replace(/[\s\-:–|(]+$/, '');
+  return { title: norm(t), section };
 }
 
 function categoryFor(table: HTMLTableElement, doc: Document): string {
@@ -208,7 +218,7 @@ export function extractPage(doc: Document, url = '', now = new Date()): PageCapt
       if (!c.code) { cap.warnings.push(`Marks table without a course code (headers: ${cells.join(', ')})`); continue; }
       const sem = semesterOf(doc, table) || pageSem;
       const key = sem + '|' + c.code;
-      if (!marks.has(key)) marks.set(key, { code: c.code, title: c.title, semester: sem, assessments: [] });
+      if (!marks.has(key)) marks.set(key, { code: c.code, title: c.title, section: c.section, semester: sem, assessments: [] });
       const cm = marks.get(key)!;
       if (!cm.title && c.title) cm.title = c.title;
       const category = categoryFor(table, doc);
@@ -236,7 +246,7 @@ export function extractPage(doc: Document, url = '', now = new Date()): PageCapt
         presence: presenceOf(r[h.presence!] ?? '')
       })).filter(e => e.presence !== '?' || e.date);
       const pct = ownBlockText(table).match(/(\d{1,3}(?:\.\d+)?)\s*%/);
-      att.set(sem + '|' + c.code, { code: c.code, title: c.title, semester: sem, entries, shownPercent: pct ? parseFloat(pct[1]) : null });
+      att.set(sem + '|' + c.code, { code: c.code, title: c.title, section: c.section, semester: sem, entries, shownPercent: pct ? parseFloat(pct[1]) : null });
     }
 
     if (kind === 'transcript') {

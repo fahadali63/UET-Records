@@ -109,3 +109,13 @@ describe('merging captures', () => {
     expect(mergeCapture(null, cap, '<html>raw</html>').store.debug[0].html).toBe('<html>raw</html>');
   });
 });
+
+describe('course titles', async () => {
+  const { splitTitle } = await import('../src/core/records/extract');
+  it('separates the section and repairs titles cut short', () => {
+    expect(splitTitle('- Data Structures - Lab (BCS-3A)')).toEqual({ title: 'Data Structures - Lab', section: 'BCS-3A' });
+    expect(splitTitle('Data Structures (BCS-3A')).toEqual({ title: 'Data Structures', section: 'BCS-3A' });
+    expect(splitTitle('Software Design and Analysis (BCS-7A/9A)')).toEqual({ title: 'Software Design and Analysis', section: 'BCS-7A/9A' });
+    expect(splitTitle('Multivariable Calculus')).toEqual({ title: 'Multivariable Calculus', section: '' });
+  });
+});

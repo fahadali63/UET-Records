@@ -2,6 +2,7 @@
   import type { CourseMarks } from '../../core/records/types';
   import { ABSOLUTE_SCALE, estimateGrade, marksSummary, neededOnRemaining, round } from '../../core/records/calc';
   import { settings, saveSettings } from './state.svelte';
+  import { nameOf } from './names';
 
   let { marks }: { marks: CourseMarks[] } = $props();
   let open = $state<Record<string, boolean>>({});
@@ -34,20 +35,24 @@
     {#each rows as { m, s, est } (m.code)}
       <article class="card">
         <header>
-          <div><b>{m.title || m.code}</b><div class="small mute">{m.code}</div></div>
-          {#if est.absolute && s.covered >= 10}<span class="pill">{est.absolute}</span>{/if}
+          <div><b>{nameOf(m).title}</b><div class="small mute">{m.code}{nameOf(m).section ? ' · ' + nameOf(m).section : ''}</div></div>
+          {#if est.absolute && s.covered >= 10}<span class="pill" title="Grade if your current percentage holds (absolute scale)">{est.absolute}</span>{/if}
         </header>
 
         {#if s.percentSoFar !== null}
-          <div class="big">{round(s.percentSoFar)}% <span class="small mute">of {round(s.covered)}% graded · {fmt(s.earned)} / {fmt(s.covered)}</span></div>
+          <div class="big">{fmt(s.earned)}<span class="of"> / {fmt(s.covered)}</span></div>
+          <div class="small mute">marks you have so far · {fmt(s.covered)} of 100 graded</div>
           <div class="bar" aria-hidden="true">
-            <span class="you" style="width:{Math.min(100, s.percentSoFar)}%"></span>
-            {#if s.classPercentSoFar !== null}<span class="avg" style="left:{Math.min(100, s.classPercentSoFar)}%"></span>{/if}
+            <span class="graded" style="width:{Math.min(100, s.covered)}%"></span>
+            <span class="you" style="width:{Math.min(100, s.earned)}%"></span>
+            {#if s.classAvg !== null}<span class="avg" style="left:{Math.min(100, s.classAvg)}%"></span>{/if}
           </div>
+          <div class="legend small mute"><span><i class="k you"></i>you</span>{#if s.classAvg !== null}<span><i class="k avg"></i>class average</span>{/if}<span><i class="k graded"></i>graded so far</span><span><i class="k"></i>still to come</span></div>
           <p class="small">
-            {#if est.vsClass !== null}Class average {round(s.classPercentSoFar!)}% · you <b>{est.vsClass >= 0 ? '+' : ''}{round(est.vsClass)}</b>. {/if}
-            {need(s)}
+            {#if s.classAvg !== null}Class average <b>{fmt(s.classAvg)}</b> / {fmt(s.covered)} · you <b>{s.earned - s.classAvg >= 0 ? '+' : ''}{fmt(s.earned - s.classAvg)}</b> marks. {/if}
+            That's {round(s.percentSoFar)}% of the graded work{#if s.classPercentSoFar !== null}{" "}(class {round(s.classPercentSoFar)}%){/if}.
           </p>
+          <p class="small">{need(s)}</p>
           <p class="small mute">{est.note}</p>
         {:else}
           <p class="small mute">Nothing graded yet.</p>
@@ -79,10 +84,15 @@
   .list { display: grid; gap: 12px; }
   header { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
   .pill { background: var(--lime); border: 1.5px solid var(--line); border-radius: 999px; padding: 2px 10px; font-weight: 700; }
-  .big { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px; }
-  .bar { position: relative; height: 10px; border: 1.5px solid var(--line); border-radius: 999px; overflow: visible; margin: 6px 0 8px; background: #fff; }
-  .you { position: absolute; inset: 0 auto 0 0; background: var(--lime); border-radius: 999px; }
-  .avg { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--ink); }
+  .big { font-size: 36px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px; }
+  .of { font-size: 20px; color: var(--mute); font-weight: 600; }
+  .bar { position: relative; height: 12px; border: 1.5px solid var(--line); border-radius: 999px; margin: 8px 0 4px; background: #fff; }
+  .bar .graded { position: absolute; inset: 0 auto 0 0; background: #dcdcd6; border-radius: 999px; }
+  .bar .you { position: absolute; inset: 0 auto 0 0; background: var(--lime); border-radius: 999px; border-right: 1.5px solid var(--line); }
+  .bar .avg { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--ink); }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 6px; }
+  .k { display: inline-block; width: 10px; height: 10px; border: 1.5px solid var(--line); border-radius: 3px; margin-right: 4px; vertical-align: -1px; background: #fff; }
+  .k.you { background: var(--lime); } .k.graded { background: #dcdcd6; } .k.avg { width: 2px; border: 0; background: var(--ink); border-radius: 0; }
   p { margin: 4px 0; }
   .target { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
   table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }

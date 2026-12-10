@@ -2,6 +2,7 @@
   import type { CourseMarks, RecordsStore } from '../../core/records/types';
   import { GRADE_POINTS, cgpa, estimateGrade, gpa, marksSummary, round, sortSemesters } from '../../core/records/calc';
 
+  import { nameOf } from './names';
   let { store, current }: { store: RecordsStore; current: CourseMarks[] } = $props();
 
   const sems = $derived(sortSemesters(Object.values(store.transcript)));
@@ -41,7 +42,7 @@
           {#each current as m (m.code)}
             {#if plan[m.code]}
               <tr>
-                <td>{m.title || m.code}</td>
+                <td>{nameOf(m).title}</td>
                 <td><input type="number" min="0" max="4" bind:value={plan[m.code].credits} aria-label="Credit hours" class="cr"> cr</td>
                 <td><select bind:value={plan[m.code].grade} aria-label="Expected grade">{#each grades as g}<option>{g}</option>{/each}</select></td>
               </tr>
