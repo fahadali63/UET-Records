@@ -1,0 +1,24 @@
+// Builds the Chrome extension into extension/dist.
+// APP_ORIGINS: comma-separated origins of the TT Maker app the extension may hand records to.
+// Keep this list exact: any page on these origins can ask for the student's records.
+import { build } from 'esbuild';
+import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const out = join(here, 'dist');
+const origins = (process.env.APP_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
+  .split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
+
+mkdirSync(out, { recursive: true });
+await build({
+  entryPoints: ['flex', 'bridge', 'background', 'popup'].map(n => join(here, 'src', n + '.ts')),
+  outdir: out, bundle: true, format: 'iife', target: 'chrome110', minify: false, logLevel: 'info',
+  define: { __APP_ORIGINS__: JSON.stringify(origins) }
+});
+const manifest = JSON.parse(readFileSync(join(here, 'manifest.json'), 'utf8'));
+manifest.content_scripts[1].matches = origins.map(o => o + '/*');
+writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
+copyFileSync(join(here, 'src', 'popup.html'), join(out, 'popup.html'));
+console.log('Extension built in', out, '\nApp origins:', origins.join(', '));

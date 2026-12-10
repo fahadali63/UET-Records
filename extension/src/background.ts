@@ -1,0 +1,37 @@
+/// <reference types="chrome" />
+import { mergeCapture } from '../../src/core/records/merge';
+import type { RecordsStore } from '../../src/core/records/types';
+import type { ExtMsg, RecordsReply } from './protocol';
+
+// Records are kept only on this computer (chrome.storage.local). Nothing is sent to any server.
+async function load(): Promise<{ store: RecordsStore | null; changes: string[] }> {
+  const v = await chrome.storage.local.get(['records', 'changes']);
+  return { store: (v.records as RecordsStore) ?? null, changes: (v.changes as string[]) ?? [] };
+}
+
+async function badge(changes: string[]) {
+  await chrome.action.setBadgeBackgroundColor({ color: '#9BE564' });
+  await chrome.action.setBadgeText({ text: changes.length ? String(Math.min(changes.length, 99)) : '' });
+}
+
+// Captures can arrive in quick bursts (Save all); handle them one at a time.
+let queue: Promise<unknown> = Promise.resolve();
+const serial = <T>(fn: () => Promise<T>) => (queue = queue.then(fn, fn)) as Promise<T>;
+
+chrome.runtime.onMessage.addListener((msg: ExtMsg, _sender, reply) => {
+  if (msg.type === 'capture') {
+    serial(async () => {
+      const cur = await load();
+      const { store, changes } = mergeCapture(cur.store, msg.cap, msg.html, msg.student);
+      const all = [...cur.changes, ...changes].slice(-50);
+      await chrome.storage.local.set({ records: store, changes: all });
+      await badge(all);
+      reply({ ok: true, newChanges: changes });
+    });
+    return true;
+  }
+  if (msg.type === 'getRecords') { load().then(r => reply(r satisfies RecordsReply)); return true; }
+  if (msg.type === 'ackChanges') { serial(async () => { await chrome.storage.local.set({ changes: [] }); await badge([]); reply({ ok: true }); }); return true; }
+  if (msg.type === 'clear') { serial(async () => { await chrome.storage.local.clear(); await badge([]); reply({ ok: true }); }); return true; }
+  return false;
+});

@@ -1,0 +1,24 @@
+{
+  "name": "fast-tt-maker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:ext": "node extension/build.mjs",
+    "test": "vitest run",
+    "check": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/chrome": "^0.3.10",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

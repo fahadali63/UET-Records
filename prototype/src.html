@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My FAST Timetable</title>
+<meta name="claude:search" content="A personal class timetable and exam date sheet planner for FAST Lahore students. Search courses by code, section, title or teacher, add them, and see a weekly schedule with clash warnings and a list of exam dates. New timetable or date sheet spreadsheets can be loaded to update it. Similar to a course scheduler or semester planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, exact campus utility; the timetable office's printout made friendly.
+   IDEA: the department notice-board sheet, cut down to just your own rows.
+   PICTURE: your week as six day columns of class cards, clashes stamped in red.
+   COLOUR and TYPE: FAST blue band, white paper, sky tint, coral for clashes; Archivo + Source Sans 3.
+   LAYOUT: blue header with source/version, course picker, then Week / Exams / Courses tabs. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1420);--ink:light-dark(#14202e,#e8eef6);--mute:light-dark(#5b6878,#9aa8b8);--blue:#0b3f78;--sky:light-dark(#e6eef8,#16243a);--line:light-dark(#d6dee8,#24344b);--card:light-dark(#ffffff,#111c2b);--coral:#d9472b;--coralbg:light-dark(#fdebe6,#3a1a14);--ok:#1f7a4d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+button,input,select{font:inherit;font-size:16px}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;font-weight:600}
+button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid #5aa0ff;outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.mute{color:var(--mute)}.nowrap{white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--blue);color:#fff;padding:22px 0 20px}
+header .wrap{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:flex-end;justify-content:space-between}
+header h1{font-size:clamp(28px,4vw,40px);font-weight:800}
+.src{font-size:14px;opacity:.9;margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 16px}
+.src b{font-weight:600}
+.hbtn{display:flex;gap:8px;flex-wrap:wrap}
+.hbtn button,.hbtn label{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff}
+.hbtn label{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.35);border-radius:10px;font-weight:600;cursor:pointer}
+.hbtn input{position:absolute;opacity:0;width:1px;height:1px}
+#msg{margin-top:12px}
+.note{border-radius:10px;padding:10px 14px;margin-top:12px;background:var(--sky);font-size:15px}
+.note.warn{background:var(--coralbg)}
+.note ul{margin:6px 0 0;padding-left:20px}
+</style>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>My FAST timetable</h1>
+      <div class="src" id="src"><span>Loading timetable…</span></div>
+    </div>
+    <div class="hbtn">
+      <button id="sync" hidden>Check email for updates</button>
+      <label>Load new files<input id="file" type="file" accept=".xlsx,.xls" multiple></label>
+    </div>
+  </div>
+</header>
+<div class="wrap" id="msg"></div>
+
+<style>
+.pick{padding-top:22px;padding-bottom:6px}
+.search{display:flex;gap:10px;flex-wrap:wrap}
+.search input{flex:1 1 280px;min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;background:var(--card);color:var(--ink)}
+.hint{font-size:14px;margin-top:6px}
+#results{margin-top:12px;display:grid;gap:10px}
+.course{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card)}
+.course h3{font-size:17px;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+.code{font-family:Archivo,sans-serif;font-weight:700;color:var(--blue);background:var(--sky);border-radius:6px;padding:1px 7px;font-size:14px}
+:root[data-theme=dark] .code{color:#9cc4f2}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .code{color:#9cc4f2}}
+.secs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.sec{min-height:44px;text-align:left;font-weight:400;line-height:1.25;padding:6px 12px;font-size:14px}
+.sec b{display:block;font-size:15px}
+.sec[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.bulk{background:var(--blue);color:#fff;border-color:var(--blue)}
+</style>
+<section class="wrap pick">
+  <div class="search">
+    <input id="q" type="search" placeholder="Course code, section (BCS-3A), title or teacher" autocomplete="off" aria-label="Search courses">
+  </div>
+  <div class="hint mute">Classes are saved by course code + section, so two courses with the same name never get mixed up.</div>
+  <div id="results"></div>
+</section>
+
+<style>
+.tabs{display:flex;gap:6px;border-bottom:2px solid var(--line);margin-top:18px;overflow-x:auto}
+.tabs button{border:0;border-radius:10px 10px 0 0;background:none;color:var(--mute);border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--blue)}
+.panel{padding:18px 0 48px}
+.week{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:12px}
+.day h2{font-size:18px;padding-bottom:6px;border-bottom:2px solid var(--blue);margin-bottom:8px}
+.day.today h2{color:var(--coral);border-color:var(--coral)}
+.cls{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:10px;border-radius:10px;background:var(--sky);margin-bottom:8px}
+.cls .t{font-family:Archivo,sans-serif;font-weight:700;font-size:18px;line-height:1.1;grid-row:span 3;white-space:nowrap}
+.cls .t small{display:block;font-weight:500;font-size:13px;color:var(--mute)}
+.cls .n{font-weight:600;line-height:1.25}
+.cls .m{font-size:14px;color:var(--mute);line-height:1.3}
+.cls.clash{background:var(--coralbg);box-shadow:inset 4px 0 0 var(--coral)}
+.free{font-size:14px;color:var(--mute);padding:6px 0}
+@media(max-width:900px){.week{grid-template-columns:minmax(0,1fr)}}
+.empty{padding:28px;border:1.5px dashed var(--line);border-radius:14px;text-align:center;color:var(--mute)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+tr.clash td{background:var(--coralbg)}
+.x{min-height:36px;padding:0 10px;font-size:14px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+</style>
+<section class="wrap">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-week" aria-selected="true">Week</button>
+    <button role="tab" id="t-exams" aria-selected="false">Exams</button>
+    <button role="tab" id="t-courses" aria-selected="false">My courses</button>
+  </div>
+  <div class="panel" id="panel"></div>
+</section>
+
+<script>
+/*PARSER*/
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('ft.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('ft.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat'];
+const hm = m => { let h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0'); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + mm + ' ' + ap; };
+const fmtD = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); };
+
+let data = { tt: null, ds: null };
+let picked = store.get('picked', []);   // array of "CODE|SECTION"
+let tab = 'week';
+let byKey = new Map(), examsBy = new Map();
+
+function index() {
+  byKey = new Map((data.tt ? data.tt.offerings : []).map(o => [o.key, o]));
+  examsBy = new Map();
+  for (const e of (data.ds ? data.ds.exams : [])) { if (!examsBy.has(e.code)) examsBy.set(e.code, []); examsBy.get(e.code).push(e); }
+}
+const sig = o => o ? o.slots.map(s => s.day + s.start + s.room).join(',') + '|' + o.teacher : 'gone';
+const esig = code => (examsBy.get(code) || []).map(e => e.date + e.time).join(',');
+
+function srcLine(extra) {
+  const tt = data.tt, ds = data.ds, p = [];
+  p.push(tt ? `<span>Timetable <b>${esc(tt.version ? 'v' + tt.version : tt.fileName || 'loaded')}</b></span>` : '<span>No timetable loaded</span>');
+  p.push(ds ? `<span>Date sheet <b>${esc((ds.title || '').split(' · ').pop() || 'loaded')}${ds.version ? ' v' + esc(ds.version) : ''}</b></span>` : '<span>No date sheet loaded</span>');
+  if (data.from) p.push(`<span>${esc(data.from)}</span>`);
+  if (extra) p.push(`<span>${esc(extra)}</span>`);
+  $('#src').innerHTML = p.join('');
+}
+
+function setData(next, from) {
+  const before = { tt: data.tt, ds: data.ds };
+  data = { tt: next.tt || data.tt, ds: next.ds || data.ds, from };
+  index();
+  // compare the user's own courses with what they saw last time
+  const snap = store.get('snap', {}), changes = [];
+  for (const k of picked) {
+    const o = byKey.get(k), code = k.split('|')[0];
+    if (snap[k] && snap[k].s !== sig(o)) changes.push(o ? `${code} ${k.split('|')[1]}: class time, room or teacher changed` : `${k.replace('|', ' ')} is no longer in the timetable`);
+    if (snap[k] && snap[k].e !== esig(code) && data.ds) changes.push(`${code}: exam date changed`);
+  }
+  const newSnap = {}; for (const k of picked) newSnap[k] = { s: sig(byKey.get(k)), e: esig(k.split('|')[0]) };
+  store.set('snap', newSnap);
+  store.set('data', { tt: data.tt, ds: data.ds, from });
+  srcLine();
+  if (changes.length) note(`<b>Updated since you last looked:</b><ul>${changes.map(c => '<li>' + esc(c) + '</li>').join('')}</ul>`, 'warn', true);
+  render();
+}
+function note(html, cls, keep) {
+  const d = document.createElement('div'); d.className = 'note ' + (cls || ''); d.innerHTML = html;
+  $('#msg').prepend(d); if (!keep) setTimeout(() => d.remove(), 8000);
+}
+
+/* ---------- search ---------- */
+function secTokens(sec) {
+  const m = sec.toUpperCase().replace(/\s/g, '').match(/^([A-Z]+-?)(.*)$/);
+  if (!m) return [sec.toUpperCase()];
+  return [sec.toUpperCase().replace(/\s/g, ''), ...m[2].split('/').map(p => m[1] + p)];
+}
+function search(q) {
+  q = q.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!q || !data.tt) return { groups: [], sectionHits: [] };
+  const qs = q.replace(/\s/g, '');
+  const sectionHits = data.tt.offerings.filter(o => secTokens(o.section).includes(qs));
+  const hit = data.tt.offerings.filter(o =>
+    o.code.includes(qs) || o.title.toUpperCase().includes(q) || o.teacher.toUpperCase().includes(q) || o.section.toUpperCase().replace(/\s/g, '').includes(qs));
+  const groups = new Map();
+  for (const o of hit) { if (!groups.has(o.code)) groups.set(o.code, []); groups.get(o.code).push(o); }
+  return { groups: [...groups.values()].slice(0, 25), sectionHits };
+}
+function renderResults() {
+  const q = $('#q').value, { groups, sectionHits } = search(q), el = $('#results');
+  if (!q.trim()) { el.innerHTML = ''; return; }
+  let h = '';
+  if (sectionHits.length) {
+    const missing = sectionHits.filter(o => !picked.includes(o.key));
+    h += `<div><button class="bulk" data-bulk="${esc(q.trim().toUpperCase().replace(/\s/g, ''))}">${missing.length ? `Add all ${missing.length} courses of ${esc(q.trim().toUpperCase())}` : `All ${sectionHits.length} courses of ${esc(q.trim().toUpperCase())} added`}</button></div>`;
+  }
+  if (!groups.length) h += '<div class="mute">Nothing matches. Try the course code, like CS2001.</div>';
+  for (const g of groups) {
+    const o0 = g[0], ex = examsFor(o0);
+    h += `<div class="course"><h3><span class="code">${esc(o0.code)}</span>${esc(o0.title)} <span class="mute" style="font-size:14px;font-weight:400">${esc(o0.credits ? o0.credits + ' cr' : '')}${ex ? ' · exam ' + esc(fmtD(ex[0].date)) : ''}</span></h3><div class="secs">`;
+    for (const o of g.slice(0, 40)) {
+      const on = picked.includes(o.key);
+      const when = o.slots.map(s => s.day + ' ' + hm(s.start)).join(', ') || 'time not set';
+      h += `<button class="sec" aria-pressed="${on}" data-key="${esc(o.key)}"><b>${esc(o.section)}</b>${esc(o.teacher || 'Teacher TBA')} · ${esc(when)}</button>`;
+    }
+    h += '</div></div>';
+  }
+  el.innerHTML = h;
+}
+function toggle(key) {
+  const code = key.split('|')[0];
+  if (picked.includes(key)) picked = picked.filter(k => k !== key);
+  else { picked = picked.filter(k => k.split('|')[0] !== code); picked.push(key); } // one section per course code
+  save(); renderResults(); render();
+}
+function save() {
+  store.set('picked', picked);
+  const snap = store.get('snap', {}); for (const k of picked) if (!snap[k]) snap[k] = { s: sig(byKey.get(k)), e: esig(k.split('|')[0]) };
+  store.set('snap', snap);
+}
+
+/* ---------- views ---------- */
+function mine() { return picked.map(k => byKey.get(k) || { key: k, code: k.split('|')[0], section: k.split('|')[1], title: '(no longer in timetable)', teacher: '', slots: [], missing: true }); }
+function clashes(list) {
+  const bad = new Set();
+  const all = []; for (const o of list) for (const s of o.slots) all.push([o, s]);
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const [a, x] = all[i], [b, y] = all[j];
+    if (a !== b && x.day === y.day && x.start < y.end && y.start < x.end) { bad.add(a.key + x.day + x.start); bad.add(b.key + y.day + y.start); }
+  }
+  return bad;
+}
+const PROG = { BCS: 'BSCS', BSE: 'BSSE', BDS: 'BSDS', BAI: 'BSAI', BCY: 'BSCY' };
+function examsFor(o) {
+  // a lab paper can be listed once per program: "Data Structures - Lab (BSCS)" vs "(BSSE,BSDS,BSCY & BSAI)"
+  const ex = examsBy.get(o.code) || [];
+  if (ex.length < 2) return ex;
+  const prog = PROG[(o.section.match(/^[A-Z]+/) || [''])[0]];
+  const tagged = ex.filter(e => /\(([^)]*BS[A-Z]{2}[^)]*)\)/.test(e.title));
+  if (!prog || !tagged.length) return ex;
+  const mine = ex.filter(e => { const m = e.title.match(/\(([^)]*)\)/); return m && m[1].replace(/\s/g, '').toUpperCase().includes(prog); });
+  return mine.length ? mine : ex;
+}
+function emptyMsg() { return `<div class="empty">${data.tt ? 'Search above and tap your section to add a course. Typing a section like <b>BCS-3A</b> lets you add all its courses at once.' : 'Load the timetable spreadsheet to begin.'}</div>`; }
+
+function renderWeek() {
+  const list = mine(); if (!list.length) return emptyMsg();
+  const bad = clashes(list);
+  const used = DAYS.filter(d => d !== 'Sat' || list.some(o => o.slots.some(s => s.day === 'Sat')));
+  const today = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()];
+  let h = `<div class="week" style="--n:${used.length}">`;
+  for (const d of used) {
+    const items = []; for (const o of list) for (const s of o.slots) if (s.day === d) items.push([o, s]);
+    items.sort((a, b) => a[1].start - b[1].start);
+    h += `<div class="day${d === today ? ' today' : ''}"><h2>${d}</h2>`;
+    if (!items.length) h += '<div class="free">No classes</div>';
+    for (const [o, s] of items) {
+      const c = bad.has(o.key + s.day + s.start);
+      h += `<div class="cls${c ? ' clash' : ''}"><div class="t">${hm(s.start)}<small>to ${hm(s.end)}</small></div><div class="n">${esc(o.title)}</div><div class="m">${esc(o.code)} · ${esc(o.section)}${s.room ? ' · <b>' + esc(s.room) + '</b>' : ''}</div><div class="m">${esc(o.teacher)}${c ? ' · <b style="color:var(--coral)">Clash</b>' : ''}</div></div>`;
+    }
+    h += '</div>';
+  }
+  h += '</div>';
+  const unsched = list.filter(o => !o.slots.length && !o.missing);
+  if (unsched.length) h += `<p class="mute">No class time in the timetable for: ${unsched.map(o => esc(o.code + ' ' + o.title)).join(', ')}.</p>`;
+  if (bad.size) h = `<div class="note warn" style="margin:0 0 14px">Some of your classes overlap. They're marked in red.</div>` + h;
+  return h;
+}
+function renderExams() {
+  const list = mine(); if (!list.length) return emptyMsg();
+  if (!data.ds) return '<div class="empty">Load the date sheet spreadsheet to see exam dates.</div>';
+  const rows = [], none = [];
+  for (const o of list) { const ex = examsFor(o); if (!ex.length) none.push(o); else ex.forEach(e => rows.push({ o, e, multi: ex.length > 1 })); }
+  rows.sort((a, b) => (a.e.date + a.e.time).localeCompare(b.e.date + b.e.time));
+  const slot = new Map(), day = new Map();
+  for (const r of rows) { const k = r.e.date + r.e.time; slot.set(k, (slot.get(k) || 0) + 1); day.set(r.e.date, (day.get(r.e.date) || 0) + 1); }
+  let h = '';
+  const clashN = rows.filter(r => slot.get(r.e.date + r.e.time) > 1).length;
+  if (clashN) h += `<div class="note warn" style="margin:0 0 14px">${clashN} of your papers fall in the same date and time. Tell the exam office early.</div>`;
+  h += '<table class="stack"><thead><tr><th>Date</th><th>Time</th><th>Course</th><th>Note</th></tr></thead><tbody>';
+  for (const r of rows) {
+    const c = slot.get(r.e.date + r.e.time) > 1, two = day.get(r.e.date) > 1;
+    const n = [c ? 'Clash' : '', !c && two ? 'Two papers this day' : '', r.multi ? 'Listed on more than one day; check which applies to your section' : ''].filter(Boolean).join(' · ');
+    h += `<tr class="${c ? 'clash' : ''}"><td data-l="Date" class="nowrap"><b>${esc(fmtD(r.e.date))}</b></td><td data-l="Time" class="nowrap">${esc(r.e.time)}</td><td data-l="Course"><span class="code">${esc(r.o.code)}</span> ${esc(r.e.title || r.o.title)}</td><td data-l="Note">${esc(n)}</td></tr>`;
+  }
+  h += '</tbody></table>';
+  if (none.length) h += `<p class="mute">Not in the date sheet: ${none.map(o => esc(o.code + ' ' + o.title)).join(', ')}.</p>`;
+  return h;
+}
+function renderCourses() {
+  const list = mine(); if (!list.length) return emptyMsg();
+  let cr = 0; list.forEach(o => { cr += parseFloat(o.credits) || 0; });
+  let h = `<p><b>${list.length}</b> courses · <b>${cr}</b> credit hours</p><table class="stack"><thead><tr><th>Code</th><th>Course</th><th>Section</th><th>Teacher</th><th>Class times</th><th></th></tr></thead><tbody>`;
+  for (const o of list) h += `<tr><td data-l="Code"><span class="code">${esc(o.code)}</span></td><td data-l="Course">${esc(o.title)}</td><td data-l="Section" class="nowrap">${esc(o.section)}</td><td data-l="Teacher">${esc(o.teacher)}</td><td data-l="Times">${o.slots.map(s => esc(s.day + ' ' + hm(s.start) + (s.room ? ' (' + s.room + ')' : ''))).join('<br>')}</td><td data-l=""><button class="x" data-del="${esc(o.key)}">Remove</button></td></tr>`;
+  h += '</tbody></table><div class="row"><button id="copy">Copy as text</button><button id="clear">Remove all</button></div>';
+  return h;
+}
+function render() {
+  for (const t of ['week','exams','courses']) $('#t-' + t).setAttribute('aria-selected', t === tab);
+  $('#panel').innerHTML = tab === 'week' ? renderWeek() : tab === 'exams' ? renderExams() : renderCourses();
+}
+function asText() {
+  const L = [];
+  for (const d of DAYS) {
+    const it = []; for (const o of mine()) for (const s of o.slots) if (s.day === d) it.push([s.start, `  ${hm(s.start)}-${hm(s.end)}  ${o.code} ${o.title} (${o.section}) ${s.room}`]);
+    if (it.length) { L.push(d); it.sort((a, b) => a[0] - b[0]).forEach(x => L.push(x[1])); }
+  }
+  if (data.ds) { L.push('', 'Exams'); for (const o of mine()) for (const e of examsFor(o)) L.push(`  ${fmtD(e.date)} ${e.time}  ${o.code} ${o.title}`); }
+  return L.join('\n');
+}
+
+/* ---------- loading ---------- */
+function readWorkbook(buf, name) { return FTParser.parse(XLSX.read(buf, { type: typeof buf === 'string' ? 'base64' : 'array', cellDates: true }), name); }
+async function loadFiles(files) {
+  if (typeof XLSX === 'undefined') { note('The spreadsheet reader has not loaded yet. Check your connection and try again.', 'warn'); return; }
+  const next = {}, bad = [];
+  for (const f of files) {
+    try { const r = readWorkbook(new Uint8Array(await f.arrayBuffer()), f.name); if (r) next[r.kind] = r; else bad.push(f.name); }
+    catch (e) { bad.push(f.name); }
+  }
+  if (next.tt || next.ds) { setData(next, 'From files you loaded, ' + new Date().toLocaleDateString()); note(`Loaded ${[next.tt && 'timetable', next.ds && 'date sheet'].filter(Boolean).join(' and ')}.`); }
+  if (bad.length) note('Could not find a timetable or date sheet in: ' + esc(bad.join(', ')), 'warn');
+}
+const gs = typeof google !== 'undefined' && google.script && google.script.run;
+function syncFromMail(manual) {
+  if (!gs) return;
+  $('#sync').disabled = true; $('#sync').textContent = 'Checking…';
+  google.script.run.withSuccessHandler(res => {
+    $('#sync').disabled = false; $('#sync').textContent = 'Check email for updates';
+    const next = {}, found = [];
+    for (const k of ['tt', 'ds']) {
+      const f = res && res[k]; if (!f) continue;
+      if (f.error) { note(esc(f.name) + ': ' + esc(f.error), 'warn'); continue; }
+      try { const r = readWorkbook(f.b64, f.name); if (r) { r.receivedAt = f.date; next[r.kind] = r; found.push(f.name + ' (' + f.source + ', ' + new Date(f.date).toLocaleDateString() + ')'); } } catch (e) { note('Could not read ' + esc(f.name), 'warn'); }
+    }
+    const same = (a, b) => a && b && a.fileName === b.fileName && a.version === b.version && a.receivedAt === b.receivedAt;
+    if (!found.length) { if (manual) note('No timetable or date sheet found in your email or Drive yet.', 'warn'); return; }
+    if (same(next.tt, data.tt) && same(next.ds, data.ds)) { srcLine('Up to date'); if (manual) note('You already have the latest versions.'); return; }
+    setData(next, 'Synced from your FAST email ' + new Date().toLocaleString());
+    note('<b>Latest files:</b><ul>' + found.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>');
+  }).withFailureHandler(err => {
+    $('#sync').disabled = false; $('#sync').textContent = 'Check email for updates';
+    note('Could not check email: ' + esc(err && err.message || err), 'warn');
+  }).getLatest();
+}
+
+/* ---------- events ---------- */
+$('#q').addEventListener('input', renderResults);
+$('#results').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.key) toggle(b.dataset.key);
+  if (b.dataset.bulk) { const { sectionHits } = search(b.dataset.bulk); for (const o of sectionHits) { picked = picked.filter(k => k.split('|')[0] !== o.code); picked.push(o.key); } save(); renderResults(); render(); }
+});
+for (const t of ['week','exams','courses']) $('#t-' + t).addEventListener('click', () => { tab = t; render(); });
+$('#panel').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.del) { picked = picked.filter(k => k !== b.dataset.del); save(); render(); renderResults(); }
+  if (b.id === 'clear') { if (b.dataset.sure) { picked = []; save(); render(); renderResults(); } else { b.dataset.sure = 1; b.textContent = 'Tap again to remove all'; } }
+  if (b.id === 'copy') { try { await navigator.clipboard.writeText(asText()); b.textContent = 'Copied'; } catch (err) { b.textContent = 'Copy blocked here'; } }
+});
+$('#file').addEventListener('change', e => { loadFiles([...e.target.files]); e.target.value = ''; });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) loadFiles([...e.dataTransfer.files]); });
+$('#sync').addEventListener('click', () => syncFromMail(true));
+
+/* ---------- start ---------- */
+(async () => {
+  const cached = store.get('data', null);
+  if (cached && cached.tt) { data = cached; index(); srcLine(); render(); }
+  else {
+    try { const r = await fetch('data.json'); if (r.ok) { const d = await r.json(); setData(d, 'Built-in copy: Fall 2026 timetable and date sheet'); } } catch (e) {}
+    if (!data.tt) { srcLine(); render(); }
+  }
+  if (gs) { $('#sync').hidden = false; syncFromMail(false); }
+})();
+}
+</script>
+</body>
+</html>

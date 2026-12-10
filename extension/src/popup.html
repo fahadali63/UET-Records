@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  body { width: 300px; margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #f2f2ef; color: #1c1c1c; }
+  header { padding: 14px 16px 6px; } .kicker { font-size: 12px; color: #6b6b6b; }
+  h1 { font-size: 20px; margin: 2px 0 0; letter-spacing: -.02em; } h1 mark { background: #9be564; padding: 0 4px; }
+  main { padding: 8px 16px 16px; display: grid; gap: 8px; }
+  .card { border: 1.5px solid #1c1c1c; border-radius: 12px; padding: 10px 12px; background: #fff; }
+  .card b { display: block; } .mute { color: #6b6b6b; font-size: 12px; }
+  button { font: 600 14px system-ui; border-radius: 10px; padding: 9px 12px; border: 1.5px solid #1c1c1c; background: #fff; cursor: pointer; }
+  button.primary { background: #9be564; } button.dark { background: #1c1c1c; color: #fff; }
+  button:disabled { opacity: .5; cursor: default; } .row { display: flex; gap: 8px; } .row button { flex: 1; }
+  ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; } #status:empty { display: none; }
+</style></head>
+<body>
+  <header><div class="kicker">TT Maker · Flex Saver</div><h1 id="title">Your records</h1></header>
+  <main>
+    <div class="card" id="summary">Nothing saved yet. Log in to Flex and open your Marks, Attendance or Transcript page.</div>
+    <div class="card" id="changes" hidden><b>New since you last looked</b><ul id="changeList"></ul></div>
+    <button class="primary" id="sync">Save all from Flex</button>
+    <div class="mute" id="status"></div>
+    <div class="row"><button class="dark" id="open">Open app</button><button id="export">Export file</button></div>
+    <button id="clear">Delete saved data</button>
+    <div class="mute">Saved only on this computer. Your password is never read or stored.</div>
+  </main>
+  <script src="popup.js"></script>
+</body></html>
