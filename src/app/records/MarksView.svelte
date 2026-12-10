@@ -46,7 +46,7 @@
 
       {#if s.percentSoFar !== null}
         <div class="score">
-          <div class="big">{fmt(s.earned)}<span class="of"> / {fmt(s.covered)}</span></div>
+          <div class="big">{fmt(s.earned)}<span class="of">&nbsp;/ {fmt(s.covered)}</span></div>
           <div class="mute small">marks you have so far · {fmt(s.covered)} of 100 graded</div>
         </div>
         <div class="meter" aria-hidden="true">
@@ -56,7 +56,7 @@
         </div>
         <div class="legend small mute"><span><i class="k you"></i>you</span>{#if s.classAvg !== null}<span><i class="k avg"></i>class average</span>{/if}<span><i class="k graded"></i>graded</span><span><i class="k"></i>still to come</span></div>
         <div class="facts">
-          {#if s.classAvg !== null}<span class="chip">Class avg <b>{fmt(s.classAvg)}</b> / {fmt(s.covered)}</span>
+          {#if s.classAvg !== null}<span class="chip"><span>Class avg <b>{fmt(s.classAvg)}</b> / {fmt(s.covered)}</span></span>
             <span class="chip" class:down={s.earned < s.classAvg}>You {s.earned - s.classAvg >= 0 ? '+' : ''}{fmt(s.earned - s.classAvg)} marks</span>{/if}
           <span class="chip">{round(s.percentSoFar)}% of graded work</span>
         </div>

@@ -50,7 +50,7 @@
   const isLab = (code: string, title: string) => /^(CL|EL|DL|SL)/.test(code) || /\blab\b/i.test(title);
 </script>
 
-<div class="stage">
+<div class="page"><div class="stage">
   {#if ui.menuOpen}<button class="scrim" aria-label="Close menu" onclick={() => (ui.menuOpen = false)}></button>{/if}
   <aside class="side" class:open={ui.menuOpen}>
     <button class="brand" onclick={() => ui.go('overview')}>
@@ -73,10 +73,10 @@
       <div class="courses">
         {#each ui.courses as c (c.code)}
           {@const a = c.attendance ? attendanceSummary(c.attendance, settings.attendance / 100) : null}
-          <button class="course" onclick={() => ui.go('marks', c.code)}>
-            <span class="tile" class:lab={isLab(c.code, c.title)}><Icon name={isLab(c.code, c.title) ? 'lab' : 'book'} size={16} /></span>
-            <span class="ct"><b>{c.title}</b><span class="mute small">{c.code}{a ? ` · ${round(a.percent, 0)}%` : ''}</span></span>
-            {#if a?.belowThreshold}<span class="dot coral" title="Attendance below {settings.attendance}%"></span>{:else if a && a.canMiss < 2}<span class="dot amber" title="Attendance near the limit"></span>{/if}
+          <button class="course" title="{c.title} ({c.code})" onclick={() => ui.go('marks', c.code)}>
+            <span class="tile" class:lab={isLab(c.code, c.title)}><Icon name={isLab(c.code, c.title) ? 'lab' : 'book'} size={14} /></span>
+            <span class="cn">{c.title}</span>
+            {#if a}<span class="pct" class:amber={!a.belowThreshold && a.canMiss < 2} class:coral={a.belowThreshold}>{round(a.percent, 0)}%</span>{/if}
           </button>
         {/each}
       </div>
@@ -127,40 +127,47 @@
       </div>
     {/if}
   </main>
-</div>
+</div></div>
 
 <style>
-  .stage { display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 0; max-width: 1360px; margin: 0 auto; padding: 28px; min-height: 100vh; }
-  .side {
+  /* One glass frame holds both columns; the white panel sits inset inside it. */
+  .page { padding: 28px; min-height: 100vh; }
+  .stage {
+    display: grid; grid-template-columns: 264px minmax(0, 1fr); align-items: start;
+    max-width: 1360px; margin: 0 auto; padding: 12px; min-height: calc(100vh - 56px);
     background: var(--side); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.7); border-radius: var(--r-lg) 0 0 var(--r-lg); border-right: 0;
-    padding: 22px 16px 16px; display: flex; flex-direction: column; gap: 2px;
-    position: sticky; top: 28px; height: calc(100vh - 56px); overflow-y: auto;
+    border: 1px solid rgba(255, 255, 255, 0.75); border-radius: 34px;
+    box-shadow: 0 20px 60px rgba(22, 39, 28, 0.12);
+  }
+  .side {
+    padding: 14px 10px 6px 6px; display: flex; flex-direction: column; gap: 2px;
+    position: sticky; top: 40px; max-height: calc(100vh - 80px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(22, 39, 28, 0.15) transparent;
   }
   .brand { display: flex; align-items: center; gap: 8px; border: 0; background: none; font-size: 21px; font-weight: 700; letter-spacing: -0.03em; padding: 4px 8px 14px; color: var(--green-900); }
   .brand:hover { background: none; }
-  .group { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 10px 10px 4px; }
-  hr { border: 0; border-top: 1px solid rgba(22, 39, 28, 0.08); margin: 10px 8px; width: auto; }
-  .nav { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 1px solid transparent; background: none; border-radius: 14px; padding: 9px 12px; font-weight: 600; color: #34463a; }
+  .group { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 8px 10px 3px; }
+  hr { border: 0; border-top: 1px solid rgba(22, 39, 28, 0.08); margin: 8px 8px; width: auto; }
+  .nav { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 1px solid transparent; background: none; border-radius: 14px; padding: 8px 12px; font-weight: 600; color: #34463a; }
   .nav:hover { background: rgba(255, 255, 255, 0.55); border-color: transparent; }
   .nav[aria-current='page'] { background: #fff; color: var(--ink); box-shadow: 0 2px 10px rgba(22, 39, 28, 0.08); }
   .nav :global(svg) { color: var(--green-700); flex: none; }
   .nav .badge { margin-left: auto; }
   .soon { margin-left: auto; font-size: 11px; color: var(--mute); background: rgba(255, 255, 255, 0.7); border-radius: 999px; padding: 1px 8px; }
-  .courses { display: grid; gap: 2px; }
-  .course { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 14px; padding: 7px 8px; }
+  .courses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .course { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 12px; padding: 5px 8px; font-weight: 500; font-size: 14px; }
+  .cn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pct { font-size: 12px; font-weight: 700; color: var(--green-700); }
+  .pct.amber { color: var(--amber); } .pct.coral { color: var(--coral); }
   .course:hover { background: rgba(255, 255, 255, 0.55); border-color: transparent; }
-  .tile { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: #fff; color: var(--green-700); box-shadow: 0 1px 4px rgba(22, 39, 28, 0.08); }
+  .tile { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: #fff; color: var(--green-700); box-shadow: 0 1px 4px rgba(22, 39, 28, 0.08); }
   .tile.lab { background: var(--green-100); }
   .ct { display: grid; min-width: 0; }
   .ct b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; margin-left: auto; flex: none; }
-  .dot.coral { background: var(--coral); } .dot.amber { background: var(--amber); }
-  .me { margin-top: auto; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 18px; padding: 10px 12px; }
+  .me { margin-top: 12px; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 18px; padding: 10px 12px; }
   .me :global(svg) { margin-left: auto; color: var(--mute); }
   .avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--green-100); color: var(--green-900); font-weight: 700; font-size: 13px; }
 
-  .panel { background: var(--panel); border: 1px solid rgba(255, 255, 255, 0.85); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 22px 30px 36px; min-width: 0; margin-left: -14px; position: relative; }
+  .panel { background: var(--panel); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 26px; box-shadow: var(--shadow); padding: 22px 30px 36px; min-width: 0; min-height: calc(100vh - 82px); }
   .top { display: flex; gap: 10px; align-items: center; }
   .menu { display: none; border-radius: 14px; padding: 9px; }
   .search { flex: 1; display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 16px; color: var(--mute); box-shadow: 0 1px 2px rgba(22, 39, 28, 0.04); }
@@ -172,11 +179,12 @@
   .soonCard p { margin: 6px 0 0; }
 
   @media (max-width: 900px) {
-    .stage { grid-template-columns: 1fr; padding: 10px; }
-    .panel { margin-left: 0; padding: 14px 16px 28px; border-radius: 22px; }
+    .page { padding: 8px; }
+    .stage { grid-template-columns: 1fr; padding: 6px; border-radius: 26px; }
+    .panel { padding: 14px 16px 28px; border-radius: 22px; min-height: 0; }
     .menu { display: inline-grid; place-items: center; }
     kbd { display: none; }
-    .side { position: fixed; z-index: 20; left: 0; top: 0; height: 100vh; width: 284px; border-radius: 0 22px 22px 0; transform: translateX(-105%); transition: transform .2s; background: rgba(236, 242, 233, 0.97); }
+    .side { position: fixed; z-index: 20; left: 0; top: 0; height: 100vh; max-height: none; width: 284px; padding: 18px 14px; border-radius: 0 22px 22px 0; transform: translateX(-105%); transition: transform .2s; background: rgba(236, 242, 233, 0.97); }
     .side.open { transform: none; }
     .scrim { position: fixed; inset: 0; z-index: 15; background: rgba(22, 39, 28, 0.25); border: 0; border-radius: 0; }
   }

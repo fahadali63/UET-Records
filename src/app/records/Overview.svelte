@@ -54,7 +54,7 @@
       {#if atRisk}{atRisk} course{atRisk > 1 ? 's' : ''} near the attendance limit.{:else}Attendance is safe everywhere.{/if}
     </p>
     <div class="stats">
-      {#if cg !== null}<span class="chip">CGPA <b>{cg.toFixed(2)}</b></span>{/if}
+      {#if cg !== null}<span class="chip"><span>CGPA <b>{cg.toFixed(2)}</b></span></span>{/if}
       {#if rec.changes.length}<button class="chip" onclick={() => ui.go('updates')}><Icon name="bell" size={15} /> See updates</button>{/if}
       {#if ui.semesters.length > 1}
         <select class="chip" bind:value={ui.chosenSemester} aria-label="Semester">{#each ui.semesters as s}<option value={s} selected={s === ui.semester}>{s}</option>{/each}</select>
@@ -74,7 +74,7 @@
           <span class="thumb" class:lab={isLab(c.code, c.title)}><Icon name={isLab(c.code, c.title) ? 'lab' : 'book'} size={18} /></span>
           <span class="nm"><b>{c.title}</b><span class="mute small">{c.code}{c.section ? ' · ' + c.section : ''}</span></span>
         </span>
-        <span data-l="Marks">{#if s && s.covered}<b>{round(s.earned)}</b><span class="mute"> / {round(s.covered)}</span>{:else}<span class="mute">–</span>{/if}</span>
+        <span data-l="Marks">{#if s && s.covered}<b>{round(s.earned)}</b><span class="mute">&nbsp;/ {round(s.covered)}</span>{:else}<span class="mute">–</span>{/if}</span>
         <span data-l="Attendance">{#if a}<span class="att" class:coral={a.belowThreshold} class:amber={!a.belowThreshold && a.canMiss < 2}>{round(a.percent, 0)}%</span>{:else}<span class="mute">–</span>{/if}</span>
         <span data-l="Estimate">{#if est?.absolute && s && s.covered >= 10}<span class="grade">{est.absolute}</span>{:else}<span class="mute">–</span>{/if}{#if updated}<span class="new">new</span>{/if}</span>
       </button>
