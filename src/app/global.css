@@ -1,4 +1,4 @@
-/* TT Maker design tokens: bento tiles, charcoal + lime.
+/* Design tokens: bento tiles, charcoal + lime.
    Light and dark are each chosen, not inverted. Text tokens >= 4.5:1 on tiles; chart marks >= 3:1.
    Lime has three jobs: --accent (a fill, always with dark text on it), --accent-ink (text),
    --accent-mark (chart marks). In light mode the text and mark steps are a darker olive. */

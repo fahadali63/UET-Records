@@ -6,9 +6,9 @@
 </script>
 
 <section class="hero card">
-  <span class="badge accent">Flex Saver</span>
-  <h2>Your marks, attendance and GPA, always open</h2>
-  <p class="muted">No login timeouts, and it still works when Flex is down. Everything stays on your device; your Flex password is never read.</p>
+  <span class="badge accent">UET LMS</span>
+  <h2>Your results, attendance and GPA, always open</h2>
+  <p class="muted">No login timeouts, and it still works when the LMS is down. Everything stays on your device; your password is never read.</p>
   <div class="status" class:on={!!rec.extension}>
     <Icon name={rec.extension ? 'ok' : 'plug'} />
     {rec.extension ? `Extension connected (v${rec.extension})` : 'Extension not detected in this browser'}
@@ -18,8 +18,8 @@
 <ol class="steps">
   <li class="card"><span class="n">1</span><div><b>Install the extension</b>
     <p class="muted small">Open <code>chrome://extensions</code>, turn on Developer mode, click <i>Load unpacked</i> and choose the <code>extension/dist</code> folder.</p></div></li>
-  <li class="card"><span class="n">2</span><div><b>Log in to Flex as usual</b>
-    <p class="muted small">Open Marks, Attendance and Transcript, or press <i>Save all from Flex</i> in the extension popup.</p></div></li>
+  <li class="card"><span class="n">2</span><div><b>Sign in to the LMS as usual</b>
+    <p class="muted small">Go to <code>lms.uet.edu.pk</code>. Your records save by themselves in a few seconds; the popup’s <i>Save now</i> does it again any time.</p></div></li>
   <li class="card"><span class="n">3</span><div><b>Come back here</b>
     <p class="muted small">Your records appear automatically and stay saved, even offline.</p></div></li>
 </ol>

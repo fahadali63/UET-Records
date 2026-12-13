@@ -1,36 +1,35 @@
-# TT Maker: Flex Saver (Chrome extension)
+# UET Records (Chrome extension)
 
-Saves your Flex marks, attendance and transcript on your own computer while you use
-flexstudent.nu.edu.pk, and hands them to the TT Maker app. You can then see your records
-without logging in again, and when Flex is down.
+Saves your UET results, courses and attendance on your own computer when you visit
+lms.uet.edu.pk, and hands them to the UET Records app. You can then see them without
+signing in again, and when the LMS is down.
 
-- Never reads or stores your password. It only reads the pages you are already logged in to.
+- Never reads or stores your password. It uses the session you are already signed in to.
+- Only reads (`read`, `search_read`), and only your own records. It never changes anything on the LMS.
 - Records stay in this browser (`chrome.storage.local`) and in the app on the same computer.
   Nothing is sent to any server.
-- "Save all from Flex" opens Marks, Attendance and Transcript from your session one by one,
-  1.5 s apart, so it doesn't load the portal.
+- Reads by itself at most once every 30 minutes. **Save now** in the popup reads right away.
 
-## Install (development)
+## Install
 
     npm install
-    npm run build:ext        # builds extension/dist for the app at http://localhost:5173
+    npm run build:ext        # builds extension/dist for the app at http://localhost:5174
     npm run dev              # starts the app
 
 Chrome → `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → choose `extension/dist`.
-Log in to Flex, open Marks / Attendance / Transcript (or press **Save all from Flex** in the
-extension), then open http://localhost:5173/#records.
+Sign in to the LMS (reload it if it was already open), then open http://localhost:5174.
 
-For a hosted app, build with its origin, for example:
-`APP_ORIGINS=https://you.github.io npm run build:ext`. Only these origins can receive records,
-so keep the list exact.
+For a hosted app, build with its origin: `APP_ORIGINS=https://you.github.io npm run build:ext`.
+Any page on these origins can read the records, so keep the list exact.
 
-## If a page isn't read correctly
+## What the LMS does not give students
 
-The page readers find tables by their column headers. When a page can't be read fully, the
-extension keeps a copy of that page's HTML, on your computer only. **Export file** in the popup
-includes it. Remove personal details before sharing it to get the reader fixed.
+- **Scores per assessment.** Only the assessments, their weights and the final result are open to
+  student accounts. Type your own scores in on the Marks page.
+- **Attendance**, for most courses. Log classes yourself on the Attendance page.
+- **Official GPA.** SGPA and CGPA are worked out from your grades with UET's grade points.
 
 ## Phones
 
-Chrome on Android doesn't run extensions. Use **Export file** on your laptop and import it in
-the app on your phone (Records page → "import it here").
+Chrome on Android doesn't run extensions. Use **Export file** on your laptop and import it in the
+app on your phone (Help page).

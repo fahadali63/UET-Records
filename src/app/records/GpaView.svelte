@@ -2,14 +2,13 @@
   import Icon from '../Icon.svelte';
   import { ui } from '../ui.svelte';
   import { rec } from './state.svelte';
-  import { GRADE_POINTS, cgpa, estimateGrade, gpa, marksSummary, sortSemesters } from '../../core/records/calc';
+  import { GRADE_POINTS, cgpa, gradeOf, gpa, marksSummary, sortSemesters } from '../../core/records/calc';
   import { signed } from './status';
 
   const sems = $derived(rec.store ? sortSemesters(Object.values(rec.store.transcript)) : []);
-  const current = $derived(ui.courses.filter(c => c.marks));
+  const current = $derived(ui.coursesOf(ui.semesters[0] ?? '')); // always the newest semester
   const nowCgpa = $derived(sems.at(-1)?.cgpa ?? cgpa(sems));
-  const computed = $derived(cgpa(sems));
-  const earnedCredits = $derived(sems.reduce((t, s) => t + (s.creditsEarned ?? s.courses.reduce((u, c) => u + (c.grade !== 'F' && c.credits ? c.credits : 0), 0)), 0));
+  const earnedCredits = $derived(sems.reduce((t, s) => t + s.creditsEarned, 0));
   const f2 = (x: number | null | undefined) => (x == null ? '–' : x.toFixed(2));
 
   /* ---- what-if ---- */
@@ -18,7 +17,7 @@
   $effect(() => {
     for (const c of current) if (!seeded.has(c.code)) {
       seeded.add(c.code);
-      plan[c.code] = { grade: estimateGrade(marksSummary(c.marks!)).absolute ?? 'B', credits: /^(CL|EL|DL|SL)/.test(c.code) ? 1 : 3 };
+      plan[c.code] = { grade: gradeOf(marksSummary(c.marks))?.grade ?? 'B', credits: c.marks.credits ?? 3 };
     }
   });
   const planned = $derived(current.filter(c => plan[c.code]).map(c => ({ code: c.code, ...plan[c.code] })));
@@ -46,11 +45,11 @@
 </script>
 
 {#if !sems.length && !current.length}
-  <div class="card empty"><b>No transcript saved yet</b><p class="muted small">Open the Transcript page on Flex with the extension installed.</p></div>
+  <div class="card empty"><b>No transcript saved yet</b><p class="muted small">Sign in to the LMS with the extension installed.</p></div>
 {:else}
   <section class="tiles">
     <div class="card tile"><span class="label">CGPA</span><span class="value num">{f2(nowCgpa)}</span>
-      <span class="faint small">{computed !== null && nowCgpa !== null && Math.abs(computed - nowCgpa) > 0.02 ? `Worked out from grades: ${f2(computed)}` : 'As shown on Flex'}</span></div>
+      <span class="faint small">Worked out from your grades</span></div>
     <div class="card tile"><span class="label">Last SGPA</span><span class="value num">{f2(pts.at(-1)?.sg)}</span><span class="faint small">{pts.at(-1)?.name ?? '–'}</span></div>
     <div class="card tile"><span class="label">Credits earned</span><span class="value num">{earnedCredits || '–'}</span><span class="faint small">{sems.length} semester{sems.length === 1 ? '' : 's'}</span></div>
     <div class="card tile accent"><span class="label">Projected CGPA</span><span class="value num">{f2(projCgpa)}</span>
@@ -94,14 +93,14 @@
 
     {#if current.length}
       <section class="card whatif">
-        <div class="head"><h3>What if: this semester</h3></div>
-        <p class="faint small">Pick the grade you expect. Starting guesses come from your marks so far.</p>
+        <div class="head"><h3>What if: {ui.semesters[0]}</h3></div>
+        <p class="faint small">Pick the grade you expect. Courses start at B unless you have entered scores in Marks.</p>
         <div class="plan">
           {#each current as c (c.code)}
             {#if plan[c.code]}
               <div class="pr">
                 <span class="nm"><b>{c.title}</b><span class="faint small mono">{c.code}</span></span>
-                <label class="cr"><input class="num" type="number" min="0" max="4" bind:value={plan[c.code].credits} aria-label="Credit hours for {c.code}"><span class="faint small">cr</span></label>
+                <label class="cr"><input class="num" type="number" min="0" max="12" bind:value={plan[c.code].credits} aria-label="Credit hours for {c.code}"><span class="faint small">cr</span></label>
                 <select bind:value={plan[c.code].grade} aria-label="Expected grade for {c.code}">{#each grades as g}<option>{g}</option>{/each}</select>
               </div>
             {/if}
@@ -122,7 +121,7 @@
         <section class="card sem">
           <div class="semh"><b>{s.semester}</b><span class="small faint num">SGPA <b class="ink">{f2(s.sgpa ?? gpa(s.courses))}</b>{#if s.cgpa !== null} · CGPA <b class="ink">{f2(s.cgpa)}</b>{/if}</span></div>
           {#each s.courses as c}
-            <div class="cr-row"><span class="mono faint">{c.code}</span><span class="t">{c.title}</span><span class="faint small num">{c.credits ?? ''} cr</span><span class="grade">{c.grade}</span></div>
+            <div class="cr-row"><span class="mono faint">{c.code}</span><span class="t">{c.title}{#if c.status === 'Provisional'}<span class="faint small"> · provisional</span>{/if}</span><span class="faint small num">{c.percent !== null ? c.percent + '%' : ''}</span><span class="faint small num">{c.credits ?? ''} cr</span><span class="grade">{c.grade}</span></div>
           {/each}
         </section>
       {/each}
@@ -178,7 +177,7 @@
   .sem { padding: 6px 16px 10px; }
   .semh { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0; }
   .ink { color: var(--text); }
-  .cr-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 40px 36px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); }
+  .cr-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) 44px 34px 36px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); }
   .cr-row .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cr-row .grade { justify-self: end; }
 

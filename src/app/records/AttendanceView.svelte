@@ -3,58 +3,68 @@
   import Meter from '../Meter.svelte';
   import { ui } from '../ui.svelte';
   import { attendanceSummary } from '../../core/records/calc';
-  import { settings, saveSettings } from './state.svelte';
+  import { settings, saveSettings, logClass, undoClass } from './state.svelte';
   import { attendanceStatus, fmt, isLab } from './status';
 
   const limit = $derived(settings.attendance);
-  const rows = $derived(ui.shown.filter(c => c.attendance)
-    .map(c => { const s = attendanceSummary(c.attendance!, limit / 100); return { c, a: c.attendance!, s, st: attendanceStatus(s, limit) }; })
-    .sort((x, y) => x.s.percent - y.s.percent)); // most at risk first
-  const counts = $derived({ bad: rows.filter(r => r.st.tone === 'bad').length, warn: rows.filter(r => r.st.tone === 'warn').length, good: rows.filter(r => r.st.tone === 'good').length });
+  const current = $derived(ui.semester === ui.semesters[0]); // classes can only be logged for the newest semester
+  const rows = $derived(ui.shown.filter(c => c.attendance || current)
+    .map(c => { const s = c.attendance ? attendanceSummary(c.attendance, limit / 100) : null; return { c, entries: c.attendance?.entries ?? [], s, st: s && attendanceStatus(s, limit) }; })
+    .sort((x, y) => (current ? 0 : (x.s?.percent ?? 101) - (y.s?.percent ?? 101)))); // most at risk first; a fixed order while logging, so rows do not move under the cursor
+  const count = (tone: string) => rows.filter(r => r.st?.tone === tone).length;
   const LAST = 16;
 </script>
 
 <div class="bar">
   <label class="field">Minimum attendance
-    <input class="num" type="number" min="50" max="100" bind:value={settings.attendance} onchange={saveSettings}> <span class="faint">%</span>
+    <input class="num" type="number" min="50" max="99" bind:value={settings.attendance} onchange={saveSettings}> <span class="faint">%</span>
   </label>
-  <p class="faint small">Check your degree's rule; 80% is assumed. Counts are per class, so a 3-hour lab counts once.</p>
-  {#if rows.length}
-    <div class="sum">
-      {#if counts.bad}<span class="badge bad"><Icon name="stop" size={13} />{counts.bad} below</span>{/if}
-      {#if counts.warn}<span class="badge warn"><Icon name="alert" size={13} />{counts.warn} near the limit</span>{/if}
-      <span class="badge good"><Icon name="ok" size={13} />{counts.good} safe</span>
-    </div>
-  {/if}
+  <p class="faint small">UET's minimum is 75%; below it a course can become WF. Few teachers post attendance on the LMS, so log your own classes where it is missing.</p>
+  <div class="sum">
+    {#if count('bad')}<span class="badge bad"><Icon name="stop" size={13} />{count('bad')} below</span>{/if}
+    {#if count('warn')}<span class="badge warn"><Icon name="alert" size={13} />{count('warn')} near the limit</span>{/if}
+    {#if count('good')}<span class="badge good"><Icon name="ok" size={13} />{count('good')} safe</span>{/if}
+  </div>
 </div>
 
 {#if !rows.length}
-  <div class="card empty"><b>{ui.query ? `No course matches “${ui.query}”` : 'No attendance saved for this semester'}</b><p class="muted small">Open the Attendance page on Flex with the extension installed.</p></div>
+  <div class="card empty"><b>{ui.query ? `No course matches “${ui.query}”` : `No attendance on the LMS for ${ui.semester || 'you yet'}`}</b><p class="muted small">Pick another semester at the top, or the newest one to log classes yourself.</p></div>
 {:else}
   <section class="card table">
     <div class="tr th label"><span>Course</span><span>Attendance</span><span>Status</span><span>Last {LAST} classes</span></div>
-    {#each rows as { c, a, s, st } (c.code)}
+    {#each rows as { c, entries, s, st } (c.semester + c.code)}
       <div class="tr" id="c-{c.code}" class:focus={ui.focusCode === c.code}>
         <span class="who">
           <span class="ico" class:lab={isLab(c.code, c.title)}><Icon name={isLab(c.code, c.title) ? 'flask' : 'book'} /></span>
-          <span class="nm"><b>{c.title}</b><span class="faint small"><span class="mono">{c.code}</span>{c.section ? ' · ' + c.section : ''}</span></span>
+          <span class="nm"><b>{c.title}</b><span class="faint small"><span class="mono">{c.code}</span>{c.section ? ' · Section ' + c.section : ''}</span></span>
         </span>
-        <span class="pc">
-          <span class="num big">{fmt(s.percent, 0)}%</span>
-          <Meter value={s.percent} limit={limit} tone={st.tone} height={6} label="{fmt(s.percent, 0)}% attended, limit {limit}%" />
-          <span class="faint small num">{s.present} of {s.held} attended{a.shownPercent !== null && Math.abs(a.shownPercent - s.percent) > 0.6 ? ` · Flex shows ${a.shownPercent}%` : ''}</span>
-        </span>
+        {#if s && st}
+          <span class="pc">
+            <span class="num big">{fmt(s.percent, 0)}%</span>
+            <Meter value={s.percent} limit={limit} tone={st.tone} height={6} label="{fmt(s.percent, 0)}% attended, limit {limit}%" />
+            <span class="faint small num">{s.present} of {s.held} attended</span>
+          </span>
+        {:else}<span class="faint small">Nothing recorded</span>{/if}
         <span class="status">
-          <span class="badge {st.tone}"><Icon name={st.icon} size={13} />{st.label}</span>
-          <span class="small muted">{st.detail}</span>
+          {#if s && st}
+            <span class="badge {st.tone}"><Icon name={st.icon} size={13} />{st.label}</span>
+            {#if current}<span class="small muted">{st.detail}</span>{/if}
+          {/if}
+          {#if current}
+            <span class="log">
+              <button class="btn" onclick={() => logClass(c, 'P')} aria-label="Attended {c.code} today">Attended</button>
+              <button class="btn" onclick={() => logClass(c, 'A')} aria-label="Missed {c.code} today">Missed</button>
+              {#if entries.at(-1)?.own}<button class="btn ghost" onclick={() => undoClass(c)} aria-label="Undo the last class logged for {c.code}">Undo</button>{/if}
+            </span>
+          {/if}
         </span>
-        <span class="dots" role="img" aria-label="Last {Math.min(LAST, a.entries.length)} classes: {a.entries.slice(-LAST).filter(e => e.presence === 'A').length} absent">
-          {#each a.entries.slice(-LAST) as e}<i class={e.presence} title="{e.date}: {e.presence === 'P' ? 'present' : e.presence === 'A' ? 'absent' : e.presence === 'L' ? 'leave' : 'unknown'}"></i>{/each}
+        <span class="dots" role="img" aria-label="Last {Math.min(LAST, entries.length)} classes: {entries.slice(-LAST).filter(e => e.presence === 'A').length} absent">
+          {#each entries.slice(-LAST) as e}<i class={e.presence} title="{e.date}: {e.presence === 'P' ? 'present' : 'absent'}{e.own ? ' (logged by you)' : ''}"></i>{/each}
         </span>
       </div>
     {/each}
   </section>
-  <p class="legend faint small" aria-hidden="true"><i class="P"></i>present <i class="A"></i>absent <i class="L"></i>leave</p>
+  <p class="legend faint small" aria-hidden="true"><i class="P"></i>present <i class="A"></i>absent</p>
 {/if}
 
 <style>
@@ -78,9 +88,11 @@
   .status { display: grid; gap: 4px; justify-items: start; }
   .dots { display: grid; grid-template-columns: repeat(8, 9px); gap: 3px; }
   i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--surface-3); }
-  i.P { background: var(--accent-mark); } i.A { background: var(--bad-fill); } i.L { background: var(--warn-fill); }
+  i.P { background: var(--accent-mark); } i.A { background: var(--bad-fill); }
   .legend { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
-  .legend i + * { margin-right: 6px; }
+  .log { display: flex; gap: 6px; flex-wrap: wrap; }
+  .log .btn { height: 30px; padding: 0 11px; font-size: 12.5px; }
+
   @media (max-width: 860px) {
     .tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
     .tr .who { grid-column: 1 / -1; }

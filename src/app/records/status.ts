@@ -11,6 +11,6 @@ export function attendanceStatus(s: AttendanceSummary, limit: number): Status {
   return { tone: 'good', icon: 'ok', label: 'Safe', detail: `You can miss ${s.canMiss} more classes` };
 }
 
-export const isLab = (code: string, title: string) => /^(CL|EL|DL|SL)/.test(code) || /\blab\b/i.test(title);
+export const isLab = (code: string, title: string) => /\dL$/i.test(code) || /\blab\b/i.test(title);
 export const fmt = (x: number | null | undefined, d = 1) => (x == null ? '–' : String(Math.round(x * 10 ** d) / 10 ** d));
 export const signed = (x: number, d = 1) => (x >= 0 ? '+' : '−') + fmt(Math.abs(x), d);

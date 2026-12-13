@@ -4,27 +4,28 @@
   import Help from './Help.svelte';
   import { ui } from '../ui.svelte';
   import { rec, settings } from './state.svelte';
-  import { attendanceSummary, cgpa, estimateGrade, gpa, marksSummary, sortSemesters } from '../../core/records/calc';
+  import { attendanceSummary, gpa, gradeOf, marksSummary, neededOnRemaining, ROUGH_SCALE, sortSemesters } from '../../core/records/calc';
   import { attendanceStatus, fmt, isLab, signed } from './status';
 
   const store = $derived(rec.store);
   const limit = $derived(settings.attendance);
+  const targetPct = $derived(ROUGH_SCALE.find(([g]) => g === settings.target)?.[1] ?? 75);
 
   const all = $derived(ui.courses.map(c => {
-    const s = c.marks ? marksSummary(c.marks) : null;
+    const s = marksSummary(c.marks);
     const a = c.attendance ? attendanceSummary(c.attendance, limit / 100) : null;
-    return { c, s, a, st: a ? attendanceStatus(a, limit) : null, est: s ? estimateGrade(s) : null, updated: rec.changes.some(ch => ch.startsWith(c.code + ' ')) };
+    return { c, s, a, st: a ? attendanceStatus(a, limit) : null, grade: gradeOf(s), updated: rec.changes.some(ch => ch.startsWith(c.code + ' ')) };
   }));
   const shown = $derived.by(() => { const keep = new Set(ui.shown.map(c => c.code)); return all.filter(r => keep.has(r.c.code)); });
 
   /* GPA */
   const sems = $derived(store ? sortSemesters(Object.values(store.transcript)) : []);
-  const cg = $derived(sems.at(-1)?.cgpa ?? cgpa(sems));
-  const trend = $derived(sems.map(s => ({ name: s.semester, sg: s.sgpa ?? gpa(s.courses), cg: s.cgpa })));
+  const cg = $derived(sems.at(-1)?.cgpa ?? null);
+  const trend = $derived(sems.map(s => ({ name: s.semester, sg: s.sgpa, cg: s.cgpa })));
 
   /* semester progress: average share of each course graded so far */
   const graded = $derived.by(() => {
-    const xs = all.filter(r => r.s).map(r => r.s!.covered);
+    const xs = all.map(r => r.s.covered);
     return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
   });
 
@@ -32,8 +33,10 @@
   const attention = $derived.by(() => {
     const out: { tone: 'bad' | 'warn'; icon: string; title: string; text: string; code: string; page: 'attendance' | 'marks' }[] = [];
     for (const r of all) if (r.a && r.st && r.st.tone !== 'good') out.push({ tone: r.st.tone, icon: r.st.icon, title: r.c.title, text: `${r.st.label} · ${fmt(r.a.percent, 0)}%`, code: r.c.code, page: 'attendance' });
-    for (const r of all) if (r.s && r.s.classAvg !== null && r.s.covered >= 15 && r.s.earned - r.s.classAvg <= -8)
-      out.push({ tone: 'warn', icon: 'dn', title: r.c.title, text: `${fmt(r.s.classAvg - r.s.earned)} marks below class avg`, code: r.c.code, page: 'marks' });
+    for (const r of all) {
+      const n = r.s.finalGrade || !r.s.covered ? null : neededOnRemaining(r.s, targetPct);
+      if (n !== null && n > 85) out.push({ tone: n > 100 ? 'bad' : 'warn', icon: 'dn', title: r.c.title, text: n > 100 ? `${settings.target} is out of reach` : `Needs ${fmt(n, 0)}% of the rest for ${settings.target}`, code: r.c.code, page: 'marks' });
+    }
     return out.sort((x, y) => (x.tone === y.tone ? 0 : x.tone === 'bad' ? -1 : 1));
   });
 
@@ -41,11 +44,14 @@
   const today = new Date();
   const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(today.getDate() - today.getDay() + i); return d; });
 
-  /* "Marks by course" bars: your % of graded work, with the class average as a tick */
-  const bars = $derived(all.filter(r => r.s && r.s.covered > 0).map(r => ({ code: r.c.code, title: r.c.title, you: r.s!.percentSoFar!, avg: r.s!.classPercentSoFar, earned: r.s!.earned, covered: r.s!.covered })));
+  /* "Marks by course" bars. Before this semester has any, show the latest one that does. */
+  const barsOf = (sem: string) => ui.coursesOf(sem).map(c => ({ code: c.code, title: c.title, s: marksSummary(c.marks) })).filter(b => b.s.covered > 0);
+  const barSem = $derived(ui.semesters.slice(ui.semesters.indexOf(ui.semester)).find(s => barsOf(s).length) ?? ui.semester);
+  const bars = $derived(barsOf(barSem).map(b => ({ ...b, you: Math.min(100, b.s.percentSoFar!) })));
+  const barAvg = $derived(bars.length ? bars.reduce((t, b) => t + b.you, 0) / bars.length : null);
   let hoverBar = $state<number | null>(null);
-  const focusBar = $derived(hoverBar ?? (bars.length ? bars.reduce((best, b, i) => (b.you - (b.avg ?? b.you) > bars[best].you - (bars[best].avg ?? bars[best].you) ? i : best), 0) : 0));
-  const avgGap = $derived.by(() => { const xs = bars.filter(b => b.avg !== null); return xs.length ? xs.reduce((t, b) => t + b.you - b.avg!, 0) / xs.length : null; });
+  const focusBar = $derived(hoverBar ?? bars.reduce((best, b, i) => (b.you > bars[best].you ? i : best), 0));
+  function openBar(code: string) { ui.chosenSemester = barSem; ui.go('marks', code); }
 
   /* "classes you can still miss" bars */
   const miss = $derived(all.filter(r => r.a).map(r => ({ code: r.c.code, title: r.c.title, n: r.a!.belowThreshold ? 0 : r.a!.canMiss, st: r.st! })));
@@ -73,12 +79,12 @@
     <!-- hero -->
     <section class="card hero">
       <div class="hero-main">
-        <span class="chip"><i></i>{rec.extension ? 'Live from Flex' : 'Saved copy'}</span>
+        <span class="chip"><i></i>{rec.extension ? 'Synced from the LMS' : 'Saved copy'}</span>
         <h2>{ui.semester}</h2>
         <p class="muted">{ui.courses.length} courses · synced {new Date(store.updatedAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</p>
         <div class="hero-stats">
-          <div><span class="label">Graded so far</span><b class="num">{fmt(graded, 0)}%</b></div>
-          <div><span class="label">vs class avg</span><b class="num">{avgGap !== null ? signed(avgGap) + ' pts' : '–'}</b></div>
+          <div><span class="label">Results out</span><b class="num">{all.filter(r => r.s.finalGrade).length} / {all.length}</b></div>
+          <div><span class="label">Credit hours</span><b class="num">{all.reduce((t, r) => t + (r.c.marks.credits ?? 0), 0)}</b></div>
           <div><span class="label">Updates</span><b class="num">{rec.changes.length}</b></div>
         </div>
       </div>
@@ -104,11 +110,11 @@
             <div class="mb" title="{m.title}: you can miss {m.n} more ({m.st.label})">
               <span class="val num">{m.n}</span>
               <span class="cap {m.st.tone}" style="height:{Math.max(6, (m.n / missMax) * 100)}%"></span>
-              <span class="lbl">{m.code.replace(/\d+$/, '')}<br>{m.code.replace(/^[A-Z]+/, '')}</span>
+              <span class="lbl">{m.code.split('-')[0]}<br>{m.code.split('-')[1]}</span>
             </div>
           {/each}
         </div>
-      {:else}<p class="faint small">Open Attendance on Flex.</p>{/if}
+      {:else}<p class="faint small">No attendance on the LMS for {ui.semester}. Log classes yourself in Attendance.</p>{/if}
     </section>
 
     <!-- week + latest -->
@@ -126,7 +132,7 @@
     </section>
     <button class="card latest" onclick={() => ui.go('updates')}>
       <span class="bar-accent"></span>
-      <span class="lt"><b>{rec.changes.at(-1) ?? 'No new marks'}</b><span class="faint small">{rec.changes.length ? 'Latest from Flex' : "You're up to date"}</span></span>
+      <span class="lt"><b>{rec.changes.at(-1) ?? 'No new results'}</b><span class="faint small">{rec.changes.length ? 'Latest from the LMS' : "You're up to date"}</span></span>
       <Icon name="chevron" />
     </button>
     </div>
@@ -145,25 +151,21 @@
     <section class="card chart">
       <div class="ch-head">
         <div><h3>Marks by course</h3>
-          <p class="small">{#if avgGap !== null}<span class="delta" class:up={avgGap >= 0} class:down={avgGap < 0}><Icon name={avgGap >= 0 ? 'up' : 'dn'} size={13} />{signed(avgGap)}</span> <span class="faint">points vs class average</span>{:else}<span class="faint">Your % of graded work</span>{/if}</p>
+          <p class="faint small">{barAvg !== null ? `${barSem} · average ${fmt(barAvg)}%` : 'Your % of graded work'}</p>
         </div>
-        {#if ui.semesters.length > 1}
-          <select bind:value={ui.chosenSemester} aria-label="Semester">{#each ui.semesters as s}<option value={s} selected={s === ui.semester}>{s}</option>{/each}</select>
-        {:else}<span class="pillsel">{ui.semester}</span>{/if}
       </div>
       {#if bars.length}
-        <div class="plot" role="img" aria-label="Your percentage of graded work by course: {bars.map(b => `${b.code} ${fmt(b.you, 0)}% (class ${fmt(b.avg, 0)}%)`).join(', ')}">
+        <div class="plot" role="group" aria-label="Your marks by course, {barSem}">
           {#each [100, 75, 50, 25, 0] as g}
             <div class="gl" style="bottom:{g}%"><span class="num">{g}%</span></div>
           {/each}
           <div class="cols" style="--n:{bars.length}">
             {#each bars as b, i}
-              <button class="col" class:on={i === focusBar} onpointerenter={() => (hoverBar = i)} onpointerleave={() => (hoverBar = null)} onfocus={() => (hoverBar = i)} onblur={() => (hoverBar = null)} onclick={() => ui.go('marks', b.code)} aria-label="{b.title}: {fmt(b.you, 0)}% of graded work, class {fmt(b.avg, 0)}%">
+              <button class="col" class:on={i === focusBar} onpointerenter={() => (hoverBar = i)} onpointerleave={() => (hoverBar = null)} onfocus={() => (hoverBar = i)} onblur={() => (hoverBar = null)} onclick={() => openBar(b.code)} aria-label="{b.title}: {fmt(b.you)}%{b.s.finalGrade ? ', grade ' + b.s.finalGrade : ''}">
                 <span class="stick" style="height:{b.you}%"></span>
-                {#if b.avg !== null}<span class="avgtick" style="bottom:{b.avg}%"></span>{/if}
                 {#if i === focusBar}
-                  <span class="tip" style="bottom:calc({Math.max(b.you, b.avg ?? 0)}% + 12px)">
-                    <b class="num">{fmt(b.you, 0)}% · {fmt(b.earned)}&nbsp;/ {fmt(b.covered)}</b>
+                  <span class="tip" style="bottom:calc({b.you}% + 12px)">
+                    <b class="num">{fmt(b.you)}%{b.s.finalGrade ? ' · ' + b.s.finalGrade : ''}</b>
                     <span>{b.title}</span>
                   </span>
                 {/if}
@@ -172,7 +174,6 @@
             {/each}
           </div>
         </div>
-        <p class="legend faint small"><span><i class="lg you"></i>you (% of graded work)</span><span><i class="lg avg"></i>class average</span></p>
       {:else}<p class="faint small">No marks posted yet.</p>{/if}
     </section>
 
@@ -185,7 +186,7 @@
           <span class="at"><b>{a.title}</b><span class="faint small">{a.text}</span></span>
         </button>
       {:else}
-        <p class="faint small">Nothing urgent. Attendance is safe and no course is far below the class average.</p>
+        <p class="faint small">Nothing urgent. No course is close to the attendance limit.</p>
       {/each}
       {#if attention.length > 4}<p class="faint small more">+{attention.length - 4} more</p>{/if}
     </section>
@@ -211,15 +212,15 @@
     <section class="card list">
       <div class="ah"><h3>Courses</h3><span class="faint small">{ui.query ? `${shown.length} of ${all.length} match “${ui.query}”` : `(${all.length})`}</span></div>
       <div class="cgrid">
-        {#each shown as { c, s, a, st, est, updated } (c.code)}
+        {#each shown as { c, s, a, st, grade, updated } (c.code)}
           <button class="crow" onclick={() => ui.go('marks', c.code)}>
             <span class="ico" class:lab={isLab(c.code, c.title)}><Icon name={isLab(c.code, c.title) ? 'flask' : 'book'} /></span>
             <span class="ct">
-              <span class="t1"><b>{c.title}</b>{#if est?.absolute && s && s.covered >= 10}<span class="gstar">{est.absolute}</span>{/if}</span>
-              <span class="faint small sub">{c.code}{c.section ? ' · ' + c.section : ''}{updated ? ' · new marks' : ''}</span>
-              {#if s && s.covered}<Meter value={s.earned} extent={s.covered} marker={s.classAvg} height={5} label="{fmt(s.earned)} of {fmt(s.covered)} graded" />{/if}
+              <span class="t1"><b>{c.title}</b>{#if grade}<span class="gstar" title={grade.final ? 'Grade on the LMS' : 'Rough guess from your scores'}>{grade.final ? '' : '~'}{grade.grade}</span>{/if}</span>
+              <span class="faint small sub">{c.code}{c.section ? ' · ' + c.section : ''}{updated ? ' · new result' : ''}</span>
+              {#if s.covered}<Meter value={s.earned} extent={s.covered} height={5} label="{fmt(s.earned)} of {fmt(s.covered)} graded" />{/if}
               <span class="meta small">
-                {#if s && s.covered}<span class="num"><b>{fmt(s.earned)}</b><span class="faint">&nbsp;/ {fmt(s.covered)}</span></span>{:else}<span class="faint">Nothing graded</span>{/if}
+                {#if s.covered}<span class="num"><b>{fmt(s.earned)}</b><span class="faint">&nbsp;/ {fmt(s.covered)}</span></span>{:else}<span class="faint">Nothing graded</span>{/if}
                 {#if a && st}<span class="badge {st.tone}"><Icon name={st.icon} size={12} />{fmt(a.percent, 0)}%</span>{/if}
               </span>
             </span>

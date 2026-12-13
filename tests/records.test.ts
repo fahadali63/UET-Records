@@ -1,121 +1,112 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { extractPage, isoDate, mapHeaders, studentOf } from '../src/core/records/extract';
-import { mergeCapture } from '../src/core/records/merge';
-import { attendanceSummary, cgpa, estimateGrade, gpa, marksSummary, neededOnRemaining } from '../src/core/records/calc';
+import { buildRecords, fetchRaw, semesterName, SignedOut, splitSubject, type Raw, type Rpc } from '../src/core/records/uet';
+import { attendanceSummary, cgpa, gpa, gradeOf, marksSummary, neededOnRemaining } from '../src/core/records/calc';
+import { diffResults, newer } from '../src/core/records/merge';
 
-const load = (name: string) => {
-  const html = readFileSync(`tests/fixtures/flex/${name}`, 'utf8');
-  return new DOMParser().parseFromString(html, 'text/html');
-};
-const NOW = new Date('2026-12-10T10:00:00Z');
+// Made-up student and grades; only the row shapes follow the real portal.
+const ME: [number, string] = [7, 'Test Student'];
+const reg = (id: number, subject: string, sem: string, ch: number) => ({ student_id: ME, section_id: [id, subject + ' A'] as [number, string], subject_name: subject, semester_name: sem, credit_hr: ch });
+const res = (subject: string, sem: string, ch: number, grade: string | false, pct: number) => ({ student_id: ME, subject_name_for_grade_book: subject, semester_name: sem, ch_rel: ch, weightage: pct, rel_grade: grade, result_uo_status_rel: 'Confirmed', section_name: 'A' });
+const raw = (): Raw => ({
+  rollNo: '2099-XYZ-01',
+  registers: [reg(1, 'MA-101 Calculus', 'FALL 2025', 3), reg(2, 'PID-207L Workshop Practice (Model Making)', 'FALL 2025', 1), reg(3, 'MA-101 Calculus', 'SPRING 2026', 3), reg(4, 'EnE-308 Environment', 'FALL 2026', 2)],
+  results: [res('MA-101 Calculus', 'Fall 2025', 3, 'B', 70), res('PID-207L Workshop Practice (Model Making)', 'Fall 2025', 1, 'A-', 81.5), res('MA-101 Calculus', 'Spring 2026', 3, 'C+ R', 62), res('EnE-308 Environment', 'Fall 2026', 2, false, 0)],
+  assessments: [{ section_id: [4, ''], name: 'Quiz', weightage: 10, total_marks: 20 }, { section_id: [4, ''], name: 'quiz', weightage: 10, total_marks: 10 }, { section_id: [4, ''], name: 'Final', weightage: 80, total_marks: 100 }],
+  heads: [{ id: 11, date: '2026-09-08', section_id: [4, ''] }, { id: 10, date: '2026-09-01', section_id: [4, ''] }],
+  details: [{ student_id: ME, attendance_id: [11, ''], status: 'Absent' }, { student_id: ME, attendance_id: [10, ''], status: 'Present' }]
+});
 
-describe('header mapping', () => {
-  it('maps Flex-style headers to fields', () => {
-    expect(mapHeaders(['#', 'Weightage', 'Obtained Marks', 'Total Marks', 'Average', 'Std Dev', 'Minimum', 'Maximum']))
-      .toEqual({ name: 0, weightage: 1, obtained: 2, total: 3, average: 4, stdDev: 5, min: 6, max: 7 });
-    expect(mapHeaders(['Code', 'Course Name', 'Section', 'CrdHrs', 'Grade', 'Points']))
-      .toMatchObject({ code: 0, title: 1, section: 2, credits: 3, grade: 4, points: 5 });
-    expect(mapHeaders(['Lecture No', 'Date', 'Duration (Hour)', 'Presence']))
-      .toMatchObject({ name: 0, date: 1, duration: 2, presence: 3 });
+describe('reading the portal rows', () => {
+  const s = buildRecords(raw(), new Date('2026-12-13T00:00:00Z'));
+  it('splits codes, keeps brackets in titles, and normalises semesters', () => {
+    expect(splitSubject('EnE-308L  Environmental Engineering')).toEqual({ code: 'EnE-308L', title: 'Environmental Engineering' });
+    expect(splitSubject('no code here')).toBeNull();
+    expect(semesterName('FALL 2026')).toBe('Fall 2026');
+    expect(s.marks['Fall 2025|PID-207L'].title).toBe('Workshop Practice (Model Making)');
   });
-  it('reads dates in Flex formats', () => {
-    expect(isoDate('01-Sep-2026')).toBe('2026-09-01');
-    expect(isoDate('Sep 3, 2026')).toBe('2026-09-03');
-    expect(isoDate('15/09/2026')).toBe('2026-09-15');
+  it('joins registrations and results for the same course and semester', () => {
+    expect(Object.keys(s.marks)).toHaveLength(4);
+    expect(s.marks['Fall 2025|MA-101']).toMatchObject({ section: 'A', credits: 3, finalPercent: 70, finalGrade: 'B', status: 'Confirmed' });
+    expect(s.marks['Fall 2026|EnE-308']).toMatchObject({ credits: 2, finalPercent: null, finalGrade: null });
+  });
+  it('builds the transcript, leaving out courses with no grade yet', () => {
+    expect(Object.keys(s.transcript)).toEqual(['Fall 2025', 'Spring 2026']);
+    expect(s.transcript['Fall 2025'].sgpa).toBeCloseTo((3 * 3 + 3.7) / 4);
+    // MA-101 repeated with a LOWER grade: the new grade still replaces the old one.
+    expect(s.transcript['Spring 2026'].courses[0].grade).toBe('C+');
+    expect(s.transcript['Spring 2026'].cgpa).toBeCloseTo((2.3 * 3 + 3.7) / 4);
+  });
+  it('gives repeated assessment names their own name, and sorts attendance by date', () => {
+    expect(s.marks['Fall 2026|EnE-308'].assessments.map(a => a.name)).toEqual(['Quiz', 'quiz (2)', 'Final']);
+    expect(s.attendance['Fall 2026|EnE-308'].entries).toEqual([{ date: '2026-09-01', presence: 'P' }, { date: '2026-09-08', presence: 'A' }]);
+  });
+  it('reports rows it cannot read instead of dropping them silently', () => {
+    const r = raw(); r.registers.push(reg(9, 'Mystery', 'FALL 2026', 1)); r.details[0].status = 'Leave';
+    expect(buildRecords(r).warnings).toEqual(['Could not read "Mystery" (FALL 2026).', 'Unknown attendance status "Leave".']);
   });
 });
 
-describe('marks page', () => {
-  const doc = load('marks.html');
-  const cap = extractPage(doc, 'https://flexstudent.nu.edu.pk/Student/StudentMarks', NOW);
-  it('finds each course by its code from the tab label', () => {
-    expect(cap.kind).toBe('marks');
-    expect(cap.warnings).toEqual([]);
-    expect(cap.marks.map(m => m.code)).toEqual(['CS2001', 'MT1008']);
-    expect(cap.marks[0]).toMatchObject({ title: 'Data Structures', semester: 'Fall 2026' });
+describe('fetching', () => {
+  const data = raw();
+  const tables: Record<string, unknown[]> = {
+    'obe.core.register': data.registers, 'obe.core.result': data.results, 'obe.section.assessment': data.assessments,
+    'obe.section.attendance.detail': data.details, 'obe.section.attendance': data.heads, 'res.users': [{ student_id: ME }], 'obe.core.student': [{ roll_no: '2099-XYZ-01' }]
+  };
+  const methods = new Set<string>();
+  const rpc = (extra: unknown[] = []): Rpc => async (path, p: any) => {
+    if (path === '/web/session/get_session_info') return { uid: 5 };
+    methods.add(p.method);
+    const rows = p.model === 'obe.core.register' ? [...data.registers, ...extra] : tables[p.model];
+    return p.method === 'read' ? rows : rows.slice(p.kwargs.offset ?? 0, (p.kwargs.offset ?? 0) + p.kwargs.limit);
+  };
+  it("only ever reads, and drops other students' rows if the portal ignores a filter", async () => {
+    const other = { ...data.registers[0], student_id: [8, 'Someone else'] as [number, string] };
+    expect(await fetchRaw(rpc([other]))).toEqual(data);
+    expect([...methods].sort()).toEqual(['read', 'search_read']);
   });
-  it('keeps the category from the accordion header and marks total rows', () => {
-    const cs = cap.marks[0].assessments;
-    expect(cs.map(a => [a.category, a.isTotal])).toEqual([['Assignment', false], ['Assignment', false], ['Assignment', true], ['Sessional-I', false]]);
-    expect(cs[3]).toMatchObject({ weightage: 15, obtained: 30, total: 40, average: 24, min: 8, max: 38 });
+  it('reads past the first page', async () => {
+    expect((await fetchRaw(rpc(Array(700).fill(data.registers[0])))).registers).toHaveLength(704);
   });
-  it('summarises weighted marks without double counting total rows', () => {
-    const s = marksSummary(cap.marks[0]);
-    expect(s.covered).toBe(25);
-    expect(s.earned).toBeCloseTo(4.5 + 4 + 11.25);             // 19.75
-    expect(s.classAvg).toBeCloseTo(3.5 + 3 + 9);               // 15.5
-    expect(s.percentSoFar).toBeCloseTo(79);
-    expect(neededOnRemaining(s, 86)!).toBeCloseTo((86 - 19.75) / 75 * 100);
-    expect(estimateGrade(s).absolute).toBe('B+');
-    expect(estimateGrade(s).vsClass).toBeCloseTo(79 - 62);
-  });
-  it('reads the roll number', () => expect(studentOf(doc).rollNo).toBe('23L-1234'));
-});
-
-describe('attendance page', () => {
-  const cap = extractPage(load('attendance.html'), '', NOW);
-  it('reads entries and the percentage Flex shows', () => {
-    expect(cap.kind).toBe('attendance');
-    const a = cap.attendance[0];
-    expect(a).toMatchObject({ code: 'CS2001', semester: 'Fall 2026', shownPercent: 80 });
-    expect(a.entries.map(e => e.presence).join('')).toBe('PPAPP');
-    expect(a.entries[0]).toEqual({ date: '2026-09-01', duration: 1.5, presence: 'P' });
-  });
-  it('works out how many more classes can be missed', () => {
-    const s = attendanceSummary(cap.attendance[0], 0.8);
-    expect(s).toMatchObject({ held: 5, present: 4, absent: 1, percent: 80, canMiss: 0, needToAttend: 0 });
-    const low = attendanceSummary({ ...cap.attendance[0], entries: [...cap.attendance[0].entries, { date: 'x', duration: 1.5, presence: 'A' }] }, 0.8);
-    expect(low.belowThreshold).toBe(true);
-    expect(low.needToAttend).toBe(4); // (4+4)/(6+4) = 80%
-    const high = attendanceSummary({ ...cap.attendance[0], entries: Array(10).fill({ date: '', duration: 1, presence: 'P' }) }, 0.8);
-    expect(high.canMiss).toBe(2); // 10/12 = 83%, 10/13 = 77%
+  it('says so when the session has ended', async () => {
+    await expect(fetchRaw(async () => ({ uid: false }))).rejects.toBeInstanceOf(SignedOut);
   });
 });
 
-describe('transcript page', () => {
-  const cap = extractPage(load('transcript.html'), '', NOW);
-  it('reads each semester with its courses and GPA', () => {
-    expect(cap.kind).toBe('transcript');
-    expect(cap.transcript.map(s => s.semester)).toEqual(['Fall 2025', 'Spring 2026']);
-    expect(cap.transcript[0]).toMatchObject({ sgpa: 3.43, cgpa: 3.43, creditsAttempted: 7, creditsEarned: 7 });
-    expect(cap.transcript[0].courses[1]).toMatchObject({ code: 'CL1002', credits: 1, grade: 'A', points: 4 });
+describe('sums', () => {
+  const s = buildRecords(raw());
+  const now = s.marks['Fall 2026|EnE-308'];
+  it('uses the portal result when there is one', () => {
+    const m = marksSummary(s.marks['Fall 2025|PID-207L']);
+    expect(m).toEqual({ covered: 100, earned: 81.5, percentSoFar: 81.5, finalGrade: 'A-' });
+    expect(gradeOf(m)).toEqual({ grade: 'A-', final: true });
+    expect(neededOnRemaining(m, 75)).toBeNull();
   });
-  it('computes SGPA, and CGPA counting only the latest attempt of a repeated course', () => {
-    expect(gpa(cap.transcript[0].courses)!).toBeCloseTo((3.67 * 3 + 4 + 9) / 7);
-    // MT1003 repeated: B -> A, so it counts once as A
-    expect(cgpa(cap.transcript)!).toBeCloseTo((3.67 * 3 + 4 + 3.33 * 3 + 4 * 3) / 10);
+  it("otherwise works from the student's own scores", () => {
+    expect(gradeOf(marksSummary(now))).toBeNull();
+    const m = marksSummary({ ...now, assessments: now.assessments.map((a, i) => ({ ...a, obtained: [15, 8, null][i] })) });
+    expect(m).toMatchObject({ covered: 20, earned: 15.5, percentSoFar: 77.5 });
+    expect(gradeOf(m)).toEqual({ grade: 'B+', final: false });
+    expect(neededOnRemaining(m, 75)).toBeCloseTo((75 - 15.5) / 80 * 100);
   });
-});
-
-describe('merging captures', () => {
-  it('reports newly posted and changed marks', () => {
-    const first = extractPage(load('marks.html'), '', NOW);
-    const { store } = mergeCapture(null, first, '', { rollNo: '23L-1234', name: '' });
-    const html = readFileSync('tests/fixtures/flex/marks.html', 'utf8')
-      .replace('<td>1</td><td>2.5</td><td>-</td>', '<td>1</td><td>2.5</td><td>7</td>')
-      .replace('<td>2</td><td>5</td><td>8</td>', '<td>2</td><td>5</td><td>9</td>');
-    const second = extractPage(new DOMParser().parseFromString(html, 'text/html'), '', new Date('2026-12-11T10:00:00Z'));
-    const { store: s2, changes } = mergeCapture(store, second);
-    expect(changes).toEqual(['CS2001 Assignment 2: changed from 8 to 9', 'MT1008 Quiz 1: 7 / 10 posted']);
-    expect(s2.student.rollNo).toBe('23L-1234');
-    expect(Object.keys(s2.marks)).toEqual(['Fall 2026|CS2001', 'Fall 2026|MT1008']);
+  it('works out classes you can miss at 75%', () => {
+    const att = (p: number, a: number) => attendanceSummary({ code: '', title: '', section: '', semester: '', entries: [...Array(p).fill({ date: '', presence: 'P' }), ...Array(a).fill({ date: '', presence: 'A' })] });
+    expect(att(12, 2)).toMatchObject({ held: 14, canMiss: 2, belowThreshold: false });       // 12/16 = 75%
+    expect(att(6, 4)).toMatchObject({ percent: 60, belowThreshold: true, needToAttend: 6 }); // 12/16 = 75%
   });
-  it('keeps raw HTML when the reader is unsure, so it can be fixed later', () => {
-    const doc = new DOMParser().parseFromString('<table><tr><th>Obtained Marks</th><th>Total Marks</th></tr><tr><td>5</td><td>10</td></tr></table>', 'text/html');
-    const cap = extractPage(doc, 'u', NOW);
-    expect(cap.warnings.length).toBe(1);
-    expect(mergeCapture(null, cap, '<html>raw</html>').store.debug[0].html).toBe('<html>raw</html>');
+  it('skips W, I and IP in the GPA', () => {
+    expect(gpa([{ credits: 3, grade: 'A' }, { credits: 3, grade: 'W' }, { credits: 3, grade: 'I' }])).toBe(4);
+    expect(cgpa(Object.values(s.transcript), [{ code: 'EnE-308', credits: 2, grade: 'A' }])).toBeCloseTo((2.3 * 3 + 3.7 + 8) / 6);
   });
 });
 
-describe('course titles', async () => {
-  const { splitTitle } = await import('../src/core/records/extract');
-  it('separates the section and repairs titles cut short', () => {
-    expect(splitTitle('- Data Structures - Lab (BCS-3A)')).toEqual({ title: 'Data Structures - Lab', section: 'BCS-3A' });
-    expect(splitTitle('Data Structures (BCS-3A')).toEqual({ title: 'Data Structures', section: 'BCS-3A' });
-    expect(splitTitle('Software Design and Analysis (BCS-7A/9A)')).toEqual({ title: 'Software Design and Analysis', section: 'BCS-7A/9A' });
-    expect(splitTitle('Multivariable Calculus')).toEqual({ title: 'Multivariable Calculus', section: '' });
+describe('updates', () => {
+  it('reports a new or changed result, but nothing on the first read or for another student', () => {
+    const a = buildRecords(raw(), new Date(1));
+    const r = raw(); r.results[0].rel_grade = 'B+'; r.results[3] = res('EnE-308 Environment', 'Fall 2026', 2, 'A', 88);
+    const b = buildRecords(r, new Date(2));
+    expect(diffResults(a, b).sort()).toEqual(['EnE-308 final grade: A (88%)', 'MA-101 grade changed from B to B+ (70%)']);
+    expect(diffResults(null, b)).toEqual([]);
+    expect(diffResults({ ...a, student: { rollNo: 'other' } }, b)).toEqual([]);
+    expect(newer(b, a)).toBe(b);
   });
 });

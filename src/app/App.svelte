@@ -23,28 +23,23 @@
     return () => removeEventListener('keydown', key);
   });
 
-  type Item = { id: Page; label: string; icon: string; soon?: boolean };
+  type Item = { id: Page; label: string; icon: string };
   const groups: { title: string; items: Item[] }[] = [
     { title: '', items: [{ id: 'overview', label: 'Overview', icon: 'home' }] },
     { title: 'Records', items: [
       { id: 'marks', label: 'Marks', icon: 'marks' },
       { id: 'attendance', label: 'Attendance', icon: 'calendar' },
       { id: 'gpa', label: 'GPA', icon: 'chart' }
-    ] },
-    { title: 'Schedule', items: [
-      { id: 'timetable', label: 'Timetable', icon: 'clock', soon: true },
-      { id: 'exams', label: 'Date sheet', icon: 'sheet', soon: true }
     ] }
   ];
   const TITLE: Record<Page, string> = {
-    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', timetable: 'Timetable',
-    exams: 'Date sheet', updates: 'Updates', settings: 'Settings', help: 'Help & setup'
+    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA',
+    updates: 'Updates', settings: 'Settings', help: 'Help & setup'
   };
   const SUB: Record<Page, string> = {
-    overview: 'Your semester at a glance', marks: 'Every assessment, the class average and what you need',
+    overview: 'Your semester at a glance', marks: 'Results, assessment weights and what you need',
     attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator',
-    timetable: 'Weekly classes with clash warnings', exams: 'Exam dates matched to your program',
-    updates: 'Marks posted or changed on Flex', settings: 'Theme, attendance limit and saved data', help: 'Install the extension and sync your records'
+    updates: 'Results posted or changed on the LMS', settings: 'Theme, attendance limit and saved data', help: 'Install the extension and sync your records'
   };
   const THEMES: { id: ThemeChoice; icon: string; label: string }[] = [
     { id: 'light', icon: 'sun', label: 'Light' }, { id: 'system', icon: 'monitor', label: 'System' }, { id: 'dark', icon: 'moon', label: 'Dark' }
@@ -56,7 +51,7 @@
   {#if ui.menuOpen}<button class="scrim" aria-label="Close menu" onclick={() => (ui.menuOpen = false)}></button>{/if}
 
   <aside class="side" class:open={ui.menuOpen} aria-label="Main navigation">
-    <button class="tile brand" onclick={() => ui.go('overview')}>ttmaker<i aria-hidden="true"></i></button>
+    <button class="tile brand" onclick={() => ui.go('overview')}>uetrecords<i aria-hidden="true"></i></button>
 
     <nav class="tile nav">
       {#each groups as g, gi}
@@ -64,7 +59,6 @@
         {#each g.items as it}
           <button class="item" aria-current={ui.page === it.id ? 'page' : undefined} onclick={() => ui.go(it.id)}>
             <Icon name={it.icon} size={17} /> <span>{it.label}</span>
-            {#if it.soon}<span class="soon">soon</span>{/if}
           </button>
         {/each}
       {/each}
@@ -79,9 +73,9 @@
       </button>
       <button class="item" aria-current={ui.page === 'settings' ? 'page' : undefined} onclick={() => ui.go('settings')}><Icon name="settings" size={17} /> <span>Settings</span></button>
       <div class="me">
-        <span class="avatar" aria-hidden="true">{(rec.store?.student.rollNo || '··').slice(0, 3)}</span>
+        <span class="avatar" aria-hidden="true">{(rec.store?.student.rollNo || '··').split('-').at(-1)}</span>
         <span class="who"><b class="num">{rec.store?.student.rollNo || 'Not synced yet'}</b>
-          <span class="small" class:ok={!!rec.extension}><i class="dot"></i>{rec.extension ? 'Flex Saver on' : 'Offline copy'}</span></span>
+          <span class="small" class:ok={!!rec.extension}><i class="dot"></i>{rec.extension ? 'Extension on' : 'Offline copy'}</span></span>
       </div>
     </div>
   </aside>
@@ -95,6 +89,11 @@
         <input bind:this={search} bind:value={ui.query} placeholder="Search courses" aria-label="Search courses by code, name or section" />
         {#if ui.query}<button class="clear" aria-label="Clear search" onclick={() => (ui.query = '')}><Icon name="x" size={14} /></button>{:else}<kbd>⌘K</kbd>{/if}
       </label>
+      {#if searchable && ui.semesters.length > 1}
+        <select class="tile sem" aria-label="Semester" value={ui.semester} onchange={e => (ui.chosenSemester = e.currentTarget.value)}>
+          {#each ui.semesters as s}<option value={s}>{s}</option>{/each}
+        </select>
+      {/if}
       <div class="tile seg" role="radiogroup" aria-label="Theme">
         {#each THEMES as t}
           <button role="radio" aria-checked={theme.choice === t.id} title={t.label} aria-label="{t.label} theme" onclick={() => setTheme(t.id)}><Icon name={t.icon} size={15} /></button>
@@ -110,12 +109,6 @@
       {:else if ui.page === 'updates'}<Updates />
       {:else if ui.page === 'settings'}<Settings />
       {:else if ui.page === 'help'}<Help />
-      {:else}
-        <div class="card soon-card">
-          <span class="badge accent">Coming next</span>
-          <h2>{TITLE[ui.page]}</h2>
-          <p class="muted">The timetable and date sheet from the prototype are moving here. They'll update automatically from the official files, warn about clashes and match lab exams to your program.</p>
-        </div>
       {/if}
     </main>
   </div>
@@ -137,7 +130,6 @@
   .item[aria-current='page'] :global(svg) { color: var(--accent-ink); }
   .item[aria-current='page']::before { content: ''; position: absolute; left: -58px; top: 50%; width: 40px; height: 3px; margin-top: -1.5px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent); }
   .item span:first-of-type { flex: 1; }
-  .soon { font-size: 10.5px; font-weight: 500; color: var(--text-3); border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 7px; line-height: 17px; }
   .count { height: 19px; padding: 0 7px; border-radius: 999px; background: var(--bad-fill); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
   .foot { padding: 10px; }
   .me { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 10px 6px 2px; border-top: 1px solid var(--border); }
@@ -160,6 +152,7 @@
   .search input { flex: 1; min-width: 0; border: 0; height: 100%; padding: 0; background: none; outline: none; border-radius: 0; }
   kbd { font: 500 11px Poppins, system-ui; color: var(--text-2); border-radius: 999px; padding: 3px 8px; background: var(--surface-2); }
   .clear { border: 0; background: none; color: var(--text-3); display: grid; place-items: center; padding: 2px; }
+  .sem { height: 44px; padding: 0 14px; border-radius: 999px; font-weight: 500; }
   .seg { display: flex; padding: 4px; gap: 2px; border-radius: 999px; height: 44px; align-items: center; }
   .seg button { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--text-3); }
   .seg button:hover { color: var(--text); }
@@ -168,8 +161,6 @@
   .menu { display: none; }
 
   .content { min-width: 0; }
-  .soon-card { padding: 28px; display: grid; gap: 10px; justify-items: start; max-width: 640px; }
-  .soon-card h2 { font-size: 20px; }
   .scrim { position: fixed; inset: 0; z-index: 30; border: 0; background: rgba(0, 0, 0, 0.45); }
 
   @media (max-width: 1100px) { .app { padding-left: 28px; } .item[aria-current='page']::before { display: none; } }

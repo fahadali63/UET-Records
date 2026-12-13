@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 /**
- * Runs only on the TT Maker app's own origins (set at build time, see build.mjs).
+ * Runs only on the UET Records app's own origins (set at build time, see build.mjs).
  * Hands the saved records to the app page when it asks, and again whenever they change.
  */
 import { APP, EXT, type AppToExt, type ExtToApp, type RecordsReply } from './protocol';

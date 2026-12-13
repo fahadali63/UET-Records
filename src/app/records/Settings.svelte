@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
-  import { ABSOLUTE_SCALE } from '../../core/records/calc';
+  import { ROUGH_SCALE } from '../../core/records/calc';
   import { rec, settings, saveSettings, forget } from './state.svelte';
   import { theme, setTheme, type ThemeChoice } from '../theme.svelte';
   const THEMES: { id: ThemeChoice; icon: string; label: string }[] = [
@@ -22,12 +22,12 @@
 
   <section class="card group">
     <div class="row">
-      <div><b>Minimum attendance</b><p class="muted small">Used for “classes you can still miss”. Check your degree's rule; 80% is assumed.</p></div>
+      <div><b>Minimum attendance</b><p class="muted small">Used for “classes you can still miss”. UET's minimum is 75%; below it a course can become WF.</p></div>
       <label class="inline"><input class="num" type="number" min="50" max="100" bind:value={settings.attendance} onchange={saveSettings} aria-label="Minimum attendance percent"> <span class="faint">%</span></label>
     </div>
     <div class="row">
-      <div><b>Target grade</b><p class="muted small">Used for “what you need on the rest”. Absolute cut-offs are an assumption; many courses are graded relative to the class.</p></div>
-      <select bind:value={settings.target} onchange={saveSettings} aria-label="Target grade">{#each ABSOLUTE_SCALE.slice(0, 9) as [g, p]}<option value={g}>{g} · {p}%+</option>{/each}</select>
+      <div><b>Target grade</b><p class="muted small">Used for “what you need on the rest”. The percentages are a rough guess: UET grades relative to the class.</p></div>
+      <select bind:value={settings.target} onchange={saveSettings} aria-label="Target grade">{#each ROUGH_SCALE.slice(0, 9) as [g, p]}<option value={g}>{g} · {p}%+</option>{/each}</select>
     </div>
   </section>
 
@@ -35,9 +35,9 @@
     <div class="row">
       <div><b>Saved records</b>
         <p class="muted small">{rec.store?.updatedAt ? `${rec.store.student.rollNo || 'Your'} records, last saved ${new Date(rec.store.updatedAt).toLocaleString()}. Stored only in this browser.` : 'Nothing saved in this app yet.'}</p>
-        {#if rec.store?.debug.length}<p class="small warn"><Icon name="alert" size={13} /> {rec.store.debug.length} Flex page(s) couldn't be read fully. Use “Export file” in the extension to get the reader fixed.</p>{/if}
+        {#if rec.store?.warnings.length}<p class="small warn"><Icon name="alert" size={13} /> Not read from the LMS: {rec.store.warnings.join(' ')}</p>{/if}
       </div>
-      {#if rec.store?.updatedAt}<button class="btn danger" onclick={() => confirm('Remove the records saved in this app? The extension keeps its own copy.') && forget()}>Clear records</button>{/if}
+      {#if rec.store?.updatedAt}<button class="btn danger" onclick={() => confirm('Remove the LMS records saved in this app? The extension keeps its own copy, and the scores and classes you typed in stay.') && forget()}>Clear records</button>{/if}
     </div>
   </section>
 </div>

@@ -6,7 +6,7 @@
 
 {#if rec.changes.length}
   <section class="card list">
-    <div class="head"><h3>New on Flex</h3><button class="btn" onclick={ackChanges}><Icon name="ok" /> Mark all as seen</button></div>
+    <div class="head"><h3>New on the LMS</h3><button class="btn" onclick={ackChanges}><Icon name="ok" /> Mark all as seen</button></div>
     {#each [...rec.changes].reverse() as c}
       <button class="item" onclick={() => ui.go('marks', c.split(' ')[0])}>
         <span class="ic"><Icon name="bell" size={15} /></span><span class="t">{c}</span><Icon name="chevron" />
@@ -16,7 +16,7 @@
 {:else}
   <div class="card empty">
     <span class="ic big"><Icon name="ok" size={20} /></span>
-    <div><b>You're up to date</b><p class="muted small">New or changed marks show up here after the extension saves a Flex page.</p></div>
+    <div><b>You're up to date</b><p class="muted small">New or changed results show up here after the extension reads the LMS.</p></div>
   </div>
 {/if}
 

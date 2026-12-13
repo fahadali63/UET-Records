@@ -1,7 +1,7 @@
 /// <reference types="chrome" />
-import { mergeCapture } from '../../src/core/records/merge';
+import { diffResults } from '../../src/core/records/merge';
 import type { RecordsStore } from '../../src/core/records/types';
-import type { ExtMsg, RecordsReply } from './protocol';
+import type { ExtMsg, RecordsReply, SaveReply } from './protocol';
 
 // Records are kept only on this computer (chrome.storage.local). Nothing is sent to any server.
 async function load(): Promise<{ store: RecordsStore | null; changes: string[] }> {
@@ -15,19 +15,20 @@ async function badge(changes: string[]) {
   await chrome.action.setBadgeText({ text: changes.length ? String(Math.min(changes.length, 99)) : '' });
 }
 
-// Captures can arrive in quick bursts (Save all); handle them one at a time.
+// Handle saves one at a time, so two open LMS tabs cannot overwrite each other's updates.
 let queue: Promise<unknown> = Promise.resolve();
 const serial = <T>(fn: () => Promise<T>) => (queue = queue.then(fn, fn)) as Promise<T>;
 
 chrome.runtime.onMessage.addListener((msg: ExtMsg, _sender, reply) => {
-  if (msg.type === 'capture') {
+  if (msg.type === 'save') {
     serial(async () => {
       const cur = await load();
-      const { store, changes } = mergeCapture(cur.store, msg.cap, msg.html, msg.student);
-      const all = [...cur.changes, ...changes].slice(-50);
-      await chrome.storage.local.set({ records: store, changes: all });
+      const fresh = diffResults(cur.store, msg.store);
+      const sameStudent = cur.store?.student.rollNo === msg.store.student.rollNo;
+      const all = [...(sameStudent ? cur.changes : []), ...fresh].slice(-50);
+      await chrome.storage.local.set({ records: msg.store, changes: all });
       await badge(all);
-      reply({ ok: true, newChanges: changes });
+      reply({ ok: true, newChanges: fresh } satisfies SaveReply);
     });
     return true;
   }

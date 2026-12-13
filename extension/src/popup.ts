@@ -1,5 +1,5 @@
 /// <reference types="chrome" />
-import type { RecordsReply } from './protocol';
+import type { RecordsReply, SyncReply } from './protocol';
 declare const __APP_ORIGINS__: string[];
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -8,30 +8,34 @@ const status = (t: string) => { $('status').textContent = t; };
 async function refresh() {
   const r: RecordsReply = await chrome.runtime.sendMessage({ type: 'getRecords' });
   const s = r.store;
-  if (s && s.updatedAt) {
+  if (s) {
     const n = (o: object) => Object.keys(o).length;
-    $('title').innerHTML = s.student.rollNo ? `Records for <mark>${s.student.rollNo}</mark>` : 'Your records';
-    $('summary').innerHTML = `<b>${n(s.marks)} courses with marks · ${n(s.attendance)} with attendance · ${n(s.transcript)} transcript semesters</b>` +
-      `<span class="mute">Last saved ${new Date(s.updatedAt).toLocaleString()}</span>` +
-      (s.debug.length ? `<span class="mute"> · ${s.debug.length} page(s) not fully read (included in Export file)</span>` : '');
+    const mark = document.createElement('mark');
+    mark.textContent = s.student.rollNo;
+    $('title').replaceChildren('Records for ', mark);
+    const head = document.createElement('b'), when = document.createElement('span');
+    head.textContent = `${n(s.marks)} courses · ${n(s.transcript)} semesters of results`;
+    when.className = 'mute';
+    when.textContent = `Last saved ${new Date(s.updatedAt).toLocaleString()}` + (s.warnings.length ? ` · ${s.warnings.length} item(s) not read` : '');
+    $('summary').replaceChildren(head, when);
   }
   $('changes').hidden = !r.changes.length;
-  $('changeList').innerHTML = r.changes.slice(-8).map(c => `<li>${c.replace(/[<&]/g, ch => (ch === '<' ? '&lt;' : '&amp;'))}</li>`).join('');
+  $('changeList').replaceChildren(...r.changes.slice(-8).map(c => { const li = document.createElement('li'); li.textContent = c; return li; }));
 }
 
 $('sync').addEventListener('click', async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || !/^https:\/\/flexstudent\.nu\.edu\.pk\//.test(tab.url ?? '')) {
-    status('Open flexstudent.nu.edu.pk in this tab and log in first, then press Save all.');
+  if (!tab?.id || !/^https:\/\/lms\.uet\.edu\.pk\//.test(tab.url ?? '')) {
+    status('Open lms.uet.edu.pk in this tab and sign in first, then press Save now.');
     return;
   }
   ($('sync') as HTMLButtonElement).disabled = true;
-  status('Saving… this takes a few seconds per page.');
+  status('Saving… this takes a few seconds.');
   try {
-    const res = await chrome.tabs.sendMessage(tab.id, { type: 'syncAll' });
-    status(res?.ok ? `Done: ${res.saved} item(s) from ${res.pages} page(s).` : res?.error ?? 'Something went wrong.');
+    const res: SyncReply = await chrome.tabs.sendMessage(tab.id, { type: 'syncNow' });
+    status(res.ok ? `Saved ${res.courses} courses.` : res.error);
   } catch {
-    status('Reload the Flex page once (the saver starts on page load), then try again.');
+    status('Reload the LMS page once (the saver starts on page load), then try again.');
   }
   ($('sync') as HTMLButtonElement).disabled = false;
   refresh();
@@ -44,7 +48,7 @@ $('export').addEventListener('click', async () => {
   const blob = new Blob([JSON.stringify(r.store, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `flex-records-${r.store?.student.rollNo || 'me'}-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `uet-records-${r.store?.student.rollNo || 'me'}-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
 });
 

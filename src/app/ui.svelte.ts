@@ -1,12 +1,11 @@
-import { rec } from './records/state.svelte';
+import { rec, myClasses, withScores } from './records/state.svelte';
 import { sortSemesters } from '../core/records/calc';
-import { nameOf } from './records/names';
-import type { CourseAttendance, CourseMarks } from '../core/records/types';
+import { keyOf, type CourseAttendance, type CourseMarks } from '../core/records/types';
 
-export type Page = 'overview' | 'marks' | 'attendance' | 'gpa' | 'timetable' | 'exams' | 'updates' | 'settings' | 'help';
-const PAGES: Page[] = ['overview', 'marks', 'attendance', 'gpa', 'timetable', 'exams', 'updates', 'settings', 'help'];
+export type Page = 'overview' | 'marks' | 'attendance' | 'gpa' | 'updates' | 'settings' | 'help';
+const PAGES: Page[] = ['overview', 'marks', 'attendance', 'gpa', 'updates', 'settings', 'help'];
 
-export interface Course { code: string; title: string; section: string; marks?: CourseMarks; attendance?: CourseAttendance }
+export interface Course { code: string; title: string; section: string; semester: string; marks: CourseMarks; attendance?: CourseAttendance }
 
 class Ui {
   page = $state<Page>(fromHash());
@@ -15,29 +14,24 @@ class Ui {
   focusCode = $state(''); // course opened from the overview / sidebar
   menuOpen = $state(false);
 
+  /** Newest first. */
   get semesters(): string[] {
-    const s = rec.store;
-    if (!s) return [];
-    const names = new Set([...Object.values(s.marks), ...Object.values(s.attendance)].map(x => x.semester));
+    const names = new Set(Object.values(rec.store?.marks ?? {}).map(x => x.semester));
     return sortSemesters([...names].map(semester => ({ semester }))).reverse().map(x => x.semester);
   }
   get semester(): string { return this.semesters.includes(this.chosenSemester) ? this.chosenSemester : this.semesters[0] ?? ''; }
 
-  /** This semester's courses, keyed by code, with marks and attendance joined. */
-  get courses(): Course[] {
-    const s = rec.store, sem = this.semester;
+  /** One semester's courses, with the student's own scores and classes added in. */
+  coursesOf(sem: string): Course[] {
+    const s = rec.store;
     if (!s) return [];
-    const map = new Map<string, Course>();
-    const add = (x: CourseMarks | CourseAttendance) => {
-      const c = map.get(x.code) ?? { code: x.code, ...nameOf(x) };
-      if (!c.section) c.section = nameOf(x).section;
-      map.set(x.code, c);
-      return c;
-    };
-    for (const m of Object.values(s.marks)) if (m.semester === sem) add(m).marks = m;
-    for (const a of Object.values(s.attendance)) if (a.semester === sem) add(a).attendance = a;
-    return [...map.values()].sort((a, b) => a.code.localeCompare(b.code));
+    return Object.values(s.marks).filter(m => m.semester === sem).map(m => {
+      const { code, title, section, semester } = m;
+      const entries = [...(s.attendance[keyOf(m)]?.entries ?? []), ...myClasses(m)];
+      return { code, title, section, semester, marks: withScores(m), attendance: entries.length ? { code, title, section, semester, entries } : undefined };
+    }).sort((a, b) => a.code.localeCompare(b.code));
   }
+  get courses(): Course[] { return this.coursesOf(this.semester); }
   /** Courses matching the search box (code, title or section). */
   get shown(): Course[] {
     const q = this.query.trim().toLowerCase();
@@ -46,6 +40,8 @@ class Ui {
   }
 
   go(p: Page, code = '') {
+    // A result can belong to an earlier semester than the one on screen.
+    if (code && !this.courses.some(c => c.code === code)) this.chosenSemester = this.semesters.find(s => rec.store?.marks[keyOf({ semester: s, code })]) ?? '';
     this.page = p; this.focusCode = code; this.menuOpen = false;
     if (location.hash !== '#' + p) history.pushState(null, '', '#' + p);
     if (code) requestAnimationFrame(() => document.getElementById('c-' + code)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -54,7 +50,6 @@ class Ui {
 
 function fromHash(): Page {
   const h = location.hash.slice(1);
-  if (h === 'records') return 'overview'; // old links
   return (PAGES as string[]).includes(h) ? (h as Page) : 'overview';
 }
 

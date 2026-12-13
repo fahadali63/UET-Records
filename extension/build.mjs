@@ -1,5 +1,5 @@
 // Builds the Chrome extension into extension/dist.
-// APP_ORIGINS: comma-separated origins of the TT Maker app the extension may hand records to.
+// APP_ORIGINS: comma-separated origins of the UET Records app the extension may hand records to.
 // Keep this list exact: any page on these origins can ask for the student's records.
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
@@ -8,12 +8,12 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'dist');
-const origins = (process.env.APP_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
+const origins = (process.env.APP_ORIGINS || 'http://localhost:5174,http://127.0.0.1:5174')
   .split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
 
 mkdirSync(out, { recursive: true });
 await build({
-  entryPoints: ['flex', 'bridge', 'background', 'popup'].map(n => join(here, 'src', n + '.ts')),
+  entryPoints: ['lms', 'bridge', 'background', 'popup'].map(n => join(here, 'src', n + '.ts')),
   outdir: out, bundle: true, format: 'iife', target: 'chrome110', minify: false, logLevel: 'info',
   define: { __APP_ORIGINS__: JSON.stringify(origins) }
 });
