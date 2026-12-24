@@ -1,9 +1,9 @@
-import { rec, myClasses, withScores } from './records/state.svelte';
+import { rec, allClasses, withScores } from './records/state.svelte';
 import { sortSemesters } from '../core/records/calc';
 import { keyOf, type CourseAttendance, type CourseMarks } from '../core/records/types';
 
-export type Page = 'overview' | 'marks' | 'attendance' | 'gpa' | 'updates' | 'settings' | 'help';
-const PAGES: Page[] = ['overview', 'marks', 'attendance', 'gpa', 'updates', 'settings', 'help'];
+export type Page = 'overview' | 'marks' | 'attendance' | 'gpa' | 'timetable' | 'exams' | 'updates' | 'settings' | 'help';
+const PAGES: Page[] = ['overview', 'marks', 'attendance', 'gpa', 'timetable', 'exams', 'updates', 'settings', 'help'];
 
 export interface Course { code: string; title: string; section: string; semester: string; marks: CourseMarks; attendance?: CourseAttendance }
 
@@ -27,7 +27,7 @@ class Ui {
     if (!s) return [];
     return Object.values(s.marks).filter(m => m.semester === sem).map(m => {
       const { code, title, section, semester } = m;
-      const entries = [...(s.attendance[keyOf(m)]?.entries ?? []), ...myClasses(m)];
+      const entries = allClasses(m);
       return { code, title, section, semester, marks: withScores(m), attendance: entries.length ? { code, title, section, semester, entries } : undefined };
     }).sort((a, b) => a.code.localeCompare(b.code));
   }

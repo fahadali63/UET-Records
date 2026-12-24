@@ -26,7 +26,7 @@
   function score(c: Course, a: Assessment, el: HTMLInputElement) {
     const v = el.value.trim() === '' ? null : Number(el.value);
     if (v !== null && (!Number.isFinite(v) || v < 0 || (a.total !== null && v > a.total))) {
-      error[c.code] = `${a.name}: enter a score from 0 to ${a.total}.`;
+      error[c.code] = `${a.name}: enter a score ${a.total === null ? 'of 0 or more' : `from 0 to ${a.total}`}.`;
       el.value = a.obtained === null ? '' : String(a.obtained);
       return;
     }

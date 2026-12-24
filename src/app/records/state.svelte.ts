@@ -6,25 +6,29 @@
  * Saved in localStorage so the records open offline and when the LMS is down.
  */
 import { newer } from '../../core/records/merge';
+import { cleanSettings, isMineData, isRecords, type Mine } from '../../core/validate';
 import { keyOf, type Assessment, type AttendanceEntry, type CourseMarks, type Presence, type RecordsStore } from '../../core/records/types';
 
 const APP = 'uet-records-app', EXT = 'uet-records-ext';
 const KEY = 'uet.records', SETTINGS = 'uet.settings', MINE = 'uet.mine';
 
-function read<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
-function write(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } }
+/** Anything damaged in storage reads as null, so it can never stop the app from opening. */
+export function read<T>(k: string, ok: (v: unknown) => v is T): T | null { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null'); return ok(v) ? v : null; } catch { return null; } }
+export function write(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); rec.full = false; } catch { rec.full = true; } }
 
 export const rec = $state({
-  store: read<RecordsStore | null>(KEY, null),
+  store: read(KEY, isRecords),
   changes: [] as string[],
   extension: '' as string, // extension version when connected
+  full: false, // the last save did not fit in this browser's storage
 });
 
-export const settings = $state(read(SETTINGS, { attendance: 75, target: 'B+' }));
-export function saveSettings() { write(SETTINGS, $state.snapshot(settings)); }
+export const settings = $state(cleanSettings(read(SETTINGS, (v): v is unknown => true)));
+/** Clamps first: an emptied box or 100% would make "classes you can miss" meaningless. */
+export function saveSettings() { Object.assign(settings, cleanSettings($state.snapshot(settings))); write(SETTINGS, $state.snapshot(settings)); }
 
 /* ---- typed in by the student, kept per roll number ---- */
-const mine = $state(read(MINE, { scores: {} as Record<string, Assessment[]>, classes: {} as Record<string, AttendanceEntry[]> }));
+const mine = $state((read(MINE, isMineData) ?? { scores: {}, classes: {} }) as Mine & { scores: Record<string, Assessment[]>; classes: Record<string, AttendanceEntry[]> });
 const saveMine = () => write(MINE, $state.snapshot(mine));
 const myKey = (c: { semester: string; code: string }) => (rec.store?.student.rollNo ?? '') + '|' + keyOf(c);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -43,16 +47,22 @@ export function setScore(c: { semester: string; code: string }, name: string, a:
   saveMine();
 }
 export const myClasses = (c: { semester: string; code: string }) => mine.classes[myKey(c)] ?? [];
-export function logClass(c: { semester: string; code: string }, presence: Presence) {
-  const date = new Date().toLocaleDateString('en-CA'); // local yyyy-mm-dd
+/** The portal's classes plus the ones the student logged. Once the teacher posts a day, the portal's entries replace the student's. */
+export function allClasses(c: { semester: string; code: string }): AttendanceEntry[] {
+  const portal = rec.store?.attendance[keyOf(c)]?.entries ?? [], posted = new Set(portal.map(e => e.date));
+  return [...portal, ...myClasses(c).filter(e => !posted.has(e.date))].sort((a, b) => a.date.localeCompare(b.date));
+}
+export function logClass(c: { semester: string; code: string }, presence: Presence, date: string) {
   mine.classes[myKey(c)] = [...myClasses(c), { date, presence, own: true }];
   saveMine();
 }
 export function undoClass(c: { semester: string; code: string }) { mine.classes[myKey(c)] = myClasses(c).slice(0, -1); saveMine(); }
 
-function accept(store: RecordsStore | null): boolean {
-  if (store?.schema !== 2) return false;
-  if (newer($state.snapshot(rec.store) as RecordsStore | null, store) !== store) return false;
+function accept(store: RecordsStore | null, chosen = false): boolean {
+  if (!isRecords(store)) return false;
+  // A file the student picked for another roll number is a deliberate switch, whatever its age.
+  const switching = chosen && rec.store?.student.rollNo !== store.student.rollNo;
+  if (!switching && newer($state.snapshot(rec.store) as RecordsStore | null, store) !== store) return false;
   rec.store = store;
   write(KEY, store);
   return true;
@@ -76,8 +86,8 @@ export function ackChanges() {
 export async function importFile(f: File): Promise<string> {
   try {
     const s = JSON.parse(await f.text());
-    if (s?.schema !== 2 || !s.marks || !s.attendance || !s.transcript || !s.student) return 'That file is not a UET Records export.';
-    return accept(s) ? 'Records imported.' : 'This app already has a newer copy of your records.';
+    if (!isRecords(s)) return 'That file is not a UET Records export.';
+    return accept(s, true) ? 'Records imported.' : 'This app already has a newer copy of your records.';
   } catch { return 'Could not read that file.'; }
 }
 

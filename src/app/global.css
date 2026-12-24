@@ -2,10 +2,10 @@
    Light and dark are each chosen, not inverted. Text tokens >= 4.5:1 on tiles; chart marks >= 3:1.
    Lime has three jobs: --accent (a fill, always with dark text on it), --accent-ink (text),
    --accent-mark (chart marks). In light mode the text and mark steps are a darker olive. */
-@import '@fontsource/poppins/400.css';
-@import '@fontsource/poppins/500.css';
-@import '@fontsource/poppins/600.css';
-@import '@fontsource/poppins/700.css';
+@import '@fontsource/poppins/latin-400.css';
+@import '@fontsource/poppins/latin-500.css';
+@import '@fontsource/poppins/latin-600.css';
+@import '@fontsource/poppins/latin-700.css';
 
 :root, [data-theme='light'] {
   color-scheme: light;
@@ -102,3 +102,28 @@ select, input { font: inherit; color: var(--text); background: var(--surface-2);
 .badge.neutral { color: var(--text-2); background: var(--surface-2); }
 
 .grade { display: inline-grid; place-items: center; min-width: 34px; height: 24px; padding: 0 8px; border-radius: 999px; font-weight: 600; font-size: 12.5px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); }
+
+/* shared by the timetable and exam pages */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.empty { padding: 18px; display: grid; gap: 4px; }
+.todo { display: grid; gap: 12px; padding: 16px 18px; margin-bottom: 16px; }
+.todo h3 { font-size: 14.5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.form { display: grid; gap: 16px; }
+.form .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.form .fields label { display: grid; gap: 4px; font-size: 12px; color: var(--text-2); }
+.form .fields .w2 { grid-column: span 2; }
+.form input, .form select { width: 100%; font-size: 14px; }
+.form fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; justify-items: start; }
+.form .slot { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1.2fr auto; gap: 8px; width: 100%; }
+.form .err { color: var(--bad); }
+.end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.end .del { color: var(--bad); margin-right: auto; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+@media (max-width: 640px) {
+  .form .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form .slot { grid-template-columns: 1fr 1fr; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .form .slot select { grid-column: 1 / -1; }
+  input, select { font-size: 16px; } /* smaller text makes iPhones zoom in */
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }

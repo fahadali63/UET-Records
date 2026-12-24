@@ -1,14 +1,15 @@
 {
   "name": "uet-records",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node extension/build.mjs --zip dist/uet-records-extension.zip",
     "build:ext": "node extension/build.mjs",
+    "preview": "vite preview --port 5174 --strictPort",
     "test": "vitest run",
-    "check": "tsc --noEmit -p ."
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "devDependencies": {
     "@fontsource/poppins": "^5.3.1",
@@ -16,10 +17,19 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/chrome": "^0.3.10",
     "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
     "typescript": "^5.9.3",
     "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "read-excel-file": "^9.3.32"
+  },
+  "description": "UET Lahore results, attendance, GPA, timetable and exams, saved on your device",
+  "engines": {
+    "node": ">=22.12"
   }
 }

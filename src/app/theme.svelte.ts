@@ -1,6 +1,6 @@
 /** Light / dark / follow the system. The choice is saved; index.html applies it before first paint. */
 export type ThemeChoice = 'system' | 'light' | 'dark';
-const KEY = 'tt.theme';
+const KEY = 'uet.theme';
 const media = matchMedia('(prefers-color-scheme: dark)');
 
 const saved = (localStorage.getItem(KEY) as ThemeChoice | null) ?? 'system';

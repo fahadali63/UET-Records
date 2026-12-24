@@ -5,6 +5,9 @@
   import { ui } from '../ui.svelte';
   import { rec, settings } from './state.svelte';
   import { attendanceSummary, gpa, gradeOf, marksSummary, neededOnRemaining, ROUGH_SCALE, sortSemesters } from '../../core/records/calc';
+  import { time, tt } from '../timetable/state.svelte';
+  import { clock, daysUntil, nextClass, upcoming, week as classWeek, weekday } from '../../core/timetable/plan';
+  import { DAY_NAMES } from '../../core/timetable/types';
   import { attendanceStatus, fmt, isLab, signed } from './status';
 
   const store = $derived(rec.store);
@@ -41,8 +44,12 @@
   });
 
   /* week strip */
-  const today = new Date();
-  const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(today.getDate() - today.getDay() + i); return d; });
+  const today = $derived(time.now);
+  const week = $derived(Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(today.getDate() - weekday(today) + i); return d; }));
+  const todays = $derived(classWeek(tt.courses)[weekday(today)]);
+  const next = $derived(nextClass(tt.courses, today));
+  const exam = $derived(upcoming(tt.exams, today)[0]);
+  const examIn = $derived(exam ? daysUntil(exam.date, today) : 0);
 
   /* "Marks by course" bars. Before this semester has any, show the latest one that does. */
   const barsOf = (sem: string) => ui.coursesOf(sem).map(c => ({ code: c.code, title: c.title, s: marksSummary(c.marks) })).filter(b => b.s.covered > 0);
@@ -128,7 +135,10 @@
           <span class="dn num" class:today={d.toDateString() === today.toDateString()}>{d.getDate()}</span>
         {/each}
       </div>
-      <p class="faint small center">{today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+      <p class="faint small center">{today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}{tt.courses.length ? ` · ${todays.length || 'no'} class${todays.length === 1 ? '' : 'es'}` : ''}</p>
+      <button class="sched" onclick={() => ui.go('timetable')}><Icon name="clock" size={14} />
+        <span>{#if next}<b>{next.meeting.course.title}</b> {next.now ? `until ${clock(next.meeting.end)}` : `${next.inDays === 0 ? '' : next.inDays === 1 ? 'tomorrow ' : DAY_NAMES[next.meeting.day] + ' '}${clock(next.meeting.start)}`}{:else}Add your class times{/if}</span></button>
+      {#if exam}<button class="sched" onclick={() => ui.go('exams')}><Icon name="exam" size={14} /><span><b>{exam.title}</b> exam {examIn === 0 ? 'today' : examIn === 1 ? 'tomorrow' : `in ${examIn} days`}</span></button>{/if}
     </section>
     <button class="card latest" onclick={() => ui.go('updates')}>
       <span class="bar-accent"></span>
@@ -275,13 +285,15 @@
   .lbl { font-size: 9.5px; line-height: 1.15; color: var(--text-3); text-align: center; }
 
   /* calendar + latest */
-  .side { grid-column: 10 / 13; display: grid; grid-template-rows: auto 1fr; gap: 18px; }
+  .side { grid-column: 10 / 13; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 18px; }
   .cal { padding: 16px; }
   .days { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 10px; text-align: center; }
   .dl { font-size: 11px; color: var(--text-3); }
   .dn { justify-self: center; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; font-size: 12.5px; font-weight: 500; }
   .dn.today { background: var(--accent); color: var(--on-accent); font-weight: 600; }
   .center { text-align: center; margin-top: 12px; }
+  .sched { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 8px 10px; border: 0; border-radius: var(--r-sm); background: var(--surface-2); color: var(--text-2); text-align: left; font-size: 12.5px; }
+  .sched:hover { background: var(--surface-3); } .sched b { font-weight: 600; color: var(--text); } .sched :global(svg) { flex: none; }
   .latest { display: flex; align-items: center; gap: 12px; padding: 16px; text-align: left; color: var(--text); }
   .latest:hover { border-color: var(--border-strong); }
   .bar-accent { width: 3px; align-self: stretch; border-radius: 2px; background: var(--accent-mark); }
@@ -309,7 +321,7 @@
   .stick { position: absolute; bottom: 0; left: 50%; width: 9px; margin-left: -4.5px; border-radius: 99px; background: var(--bar); transition: background 0.15s; }
   .col.on .stick { background: var(--accent-mark); }
   .avgtick { position: absolute; left: 50%; width: 18px; margin-left: -9px; height: 3px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
-  .tip { position: absolute; left: 50%; transform: translateX(-50%); display: grid; padding: 6px 10px; border-radius: 10px; background: var(--tip-bg); color: var(--tip-text); font-size: 11.5px; text-align: left; white-space: nowrap; box-shadow: var(--shadow); z-index: 2; pointer-events: none; }
+  .tip { position: absolute; left: 50%; width: max-content; transform: translateX(-50%); display: grid; padding: 6px 10px; border-radius: 10px; background: var(--tip-bg); color: var(--tip-text); font-size: 11.5px; text-align: left; white-space: nowrap; box-shadow: var(--shadow); z-index: 2; pointer-events: none; }
   .tip span { opacity: 0.75; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
   .col:first-child .tip { left: 0; transform: none; }
   .col:last-child .tip { left: auto; right: 0; transform: none; }

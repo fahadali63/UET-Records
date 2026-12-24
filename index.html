@@ -5,11 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c0d10" media="(prefers-color-scheme: dark)">
-  <script>
-    // Apply the saved theme before first paint (no flash of the wrong theme).
-    try { var t = localStorage.getItem('tt.theme') || 'system';
-      document.documentElement.dataset.theme = t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t; } catch (e) {}
-  </script>
+  <script src="/theme.js"></script>
+  <meta name="description" content="Your UET Lahore results, attendance, GPA, timetable and exams in one place. Saved on your device, and it works offline.">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>UET Records</title>
 </head>
 <body>

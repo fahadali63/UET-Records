@@ -8,15 +8,19 @@
   import MarksView from './records/MarksView.svelte';
   import AttendanceView from './records/AttendanceView.svelte';
   import GpaView from './records/GpaView.svelte';
+  import Timetable from './timetable/Timetable.svelte';
+  import Exams from './timetable/Exams.svelte';
+  import { tt } from './timetable/state.svelte';
   import Updates from './records/Updates.svelte';
   import Settings from './records/Settings.svelte';
   import Help from './records/Help.svelte';
 
   let search: HTMLInputElement;
+  $effect(() => tt.adopt());
   onMount(() => {
     connect();
     const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); search.focus(); search.select(); }
+      if (searchable && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); search.focus(); search.select(); }
       if (e.key === 'Escape' && document.activeElement === search) { ui.query = ''; search.blur(); }
     };
     addEventListener('keydown', key);
@@ -30,16 +34,21 @@
       { id: 'marks', label: 'Marks', icon: 'marks' },
       { id: 'attendance', label: 'Attendance', icon: 'calendar' },
       { id: 'gpa', label: 'GPA', icon: 'chart' }
+    ] },
+    { title: 'Schedule', items: [
+      { id: 'timetable', label: 'Timetable', icon: 'week' },
+      { id: 'exams', label: 'Exams', icon: 'exam' }
     ] }
   ];
   const TITLE: Record<Page, string> = {
-    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA',
+    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', timetable: 'Timetable', exams: 'Exams',
     updates: 'Updates', settings: 'Settings', help: 'Help & setup'
   };
   const SUB: Record<Page, string> = {
     overview: 'Your semester at a glance', marks: 'Results, assessment weights and what you need',
     attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator',
-    updates: 'Results posted or changed on the LMS', settings: 'Theme, attendance limit and saved data', help: 'Install the extension and sync your records'
+    timetable: 'Your week, with clashes and free time', exams: 'Your papers by date, with clashes',
+    updates: 'Results posted or changed on the LMS', settings: 'Theme, attendance limit, backup and saved data', help: 'Install the extension and sync your records'
   };
   const THEMES: { id: ThemeChoice; icon: string; label: string }[] = [
     { id: 'light', icon: 'sun', label: 'Light' }, { id: 'system', icon: 'monitor', label: 'System' }, { id: 'dark', icon: 'moon', label: 'Dark' }
@@ -101,11 +110,14 @@
       </div>
     </header>
 
+    {#if rec.full}<p class="card full" role="alert"><Icon name="alert" /> This browser would not save your last change: its storage is full or blocked. Make a backup in Settings before you close this page.</p>{/if}
     <main class="content">
       {#if ui.page === 'overview'}<Overview />
       {:else if ui.page === 'marks'}<MarksView />
       {:else if ui.page === 'attendance'}<AttendanceView />
       {:else if ui.page === 'gpa'}<GpaView />
+      {:else if ui.page === 'timetable'}<Timetable />
+      {:else if ui.page === 'exams'}<Exams />
       {:else if ui.page === 'updates'}<Updates />
       {:else if ui.page === 'settings'}<Settings />
       {:else if ui.page === 'help'}<Help />
@@ -161,17 +173,19 @@
   .menu { display: none; }
 
   .content { min-width: 0; }
+  .full { display: flex; align-items: center; gap: 8px; padding: 12px 16px; color: var(--bad); }
   .scrim { position: fixed; inset: 0; z-index: 30; border: 0; background: rgba(0, 0, 0, 0.45); }
 
   @media (max-width: 1100px) { .app { padding-left: 28px; } .item[aria-current='page']::before { display: none; } }
   @media (max-width: 960px) {
     .app { grid-template-columns: 1fr; padding: 12px 12px 40px; gap: 14px; }
-    .side { position: fixed; z-index: 40; left: 0; top: 0; width: 264px; height: 100vh; max-height: none; padding: 12px; align-content: start; overflow-y: auto; background: var(--bg); transform: translateX(-100%); transition: transform 0.2s ease; }
-    .side.open { transform: none; }
+    .side { position: fixed; z-index: 40; left: 0; top: 0; width: 264px; height: 100vh; max-height: none; padding: 12px; align-content: start; overflow-y: auto; background: var(--bg); transform: translateX(-100%); visibility: hidden; transition: transform 0.2s ease, visibility 0.2s; }
+    .side.open { transform: none; visibility: visible; }
     .menu { display: grid; }
     .top { flex-wrap: wrap; gap: 10px; }
     .title { order: 1; flex: 1; }
-    .search { order: 3; flex: 1 1 100%; width: auto; }
+    .search { order: 3; flex: 1 1 180px; width: auto; }
+    .sem { order: 4; }
     .search.hidden { display: none; }
     .seg { order: 2; }
     .menu { order: 0; }

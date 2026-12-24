@@ -101,7 +101,7 @@
               <div class="pr">
                 <span class="nm"><b>{c.title}</b><span class="faint small mono">{c.code}</span></span>
                 <label class="cr"><input class="num" type="number" min="0" max="12" bind:value={plan[c.code].credits} aria-label="Credit hours for {c.code}"><span class="faint small">cr</span></label>
-                <select bind:value={plan[c.code].grade} aria-label="Expected grade for {c.code}">{#each grades as g}<option>{g}</option>{/each}</select>
+                <select bind:value={plan[c.code].grade} aria-label="Expected grade for {c.code}">{#each grades as g}<option>{g}</option>{/each}{#if !grades.includes(plan[c.code].grade)}<option>{plan[c.code].grade}</option>{/if}</select>
               </div>
             {/if}
           {/each}

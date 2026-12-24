@@ -3,7 +3,7 @@
   import Meter from '../Meter.svelte';
   import { ui } from '../ui.svelte';
   import { attendanceSummary } from '../../core/records/calc';
-  import { settings, saveSettings, logClass, undoClass } from './state.svelte';
+  import { settings, saveSettings, logClass, undoClass, myClasses } from './state.svelte';
   import { attendanceStatus, fmt, isLab } from './status';
 
   const limit = $derived(settings.attendance);
@@ -13,13 +13,18 @@
     .sort((x, y) => (current ? 0 : (x.s?.percent ?? 101) - (y.s?.percent ?? 101)))); // most at risk first; a fixed order while logging, so rows do not move under the cursor
   const count = (tone: string) => rows.filter(r => r.st?.tone === tone).length;
   const LAST = 16;
+  const today = () => new Date().toLocaleDateString('en-CA'); // local yyyy-mm-dd
+  let date = $state(today());
+  const day = $derived(date && date <= today() ? date : today());
+  const dayName = $derived(day === today() ? 'today' : 'on ' + day);
 </script>
 
 <div class="bar">
   <label class="field">Minimum attendance
-    <input class="num" type="number" min="50" max="99" bind:value={settings.attendance} onchange={saveSettings}> <span class="faint">%</span>
+    <input class="num" type="number" min="50" max="99" value={settings.attendance} onchange={e => { settings.attendance = +e.currentTarget.value; saveSettings(); e.currentTarget.value = String(settings.attendance); }}> <span class="faint">%</span>
   </label>
-  <p class="faint small">UET's minimum is 75%; below it a course can become WF. Few teachers post attendance on the LMS, so log your own classes where it is missing.</p>
+  <p class="faint small">UET's minimum is 75%; below it a course can become WF. Few teachers post attendance on the LMS, so log your own classes where it is missing. Once a teacher posts a day, the LMS entry replaces yours.</p>
+  {#if current && rows.length}<label class="field">Log for<input class="date" type="date" max={today()} bind:value={date}></label>{/if}
   <div class="sum">
     {#if count('bad')}<span class="badge bad"><Icon name="stop" size={13} />{count('bad')} below</span>{/if}
     {#if count('warn')}<span class="badge warn"><Icon name="alert" size={13} />{count('warn')} near the limit</span>{/if}
@@ -52,9 +57,9 @@
           {/if}
           {#if current}
             <span class="log">
-              <button class="btn" onclick={() => logClass(c, 'P')} aria-label="Attended {c.code} today">Attended</button>
-              <button class="btn" onclick={() => logClass(c, 'A')} aria-label="Missed {c.code} today">Missed</button>
-              {#if entries.at(-1)?.own}<button class="btn ghost" onclick={() => undoClass(c)} aria-label="Undo the last class logged for {c.code}">Undo</button>{/if}
+              <button class="btn" onclick={() => logClass(c, 'P', day)} aria-label="Attended {c.code} {dayName}">Attended</button>
+              <button class="btn" onclick={() => logClass(c, 'A', day)} aria-label="Missed {c.code} {dayName}">Missed</button>
+              {#if myClasses(c).length}<button class="btn ghost" onclick={() => undoClass(c)} aria-label="Undo the last class logged for {c.code}">Undo</button>{/if}
             </span>
           {/if}
         </span>
@@ -71,7 +76,7 @@
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; }
   .bar p { flex: 1; min-width: 240px; }
   .field { display: flex; align-items: center; gap: 8px; font-weight: 550; }
-  .field input { width: 72px; }
+  .field input { width: 72px; } .field .date { width: 150px; }
   .sum { display: flex; gap: 6px; flex-wrap: wrap; }
   .empty { padding: 18px; display: grid; gap: 4px; }
   .table { overflow: hidden; }
