@@ -45,10 +45,11 @@ $('open').addEventListener('click', () => chrome.tabs.create({ url: __APP_ORIGIN
 
 $('export').addEventListener('click', async () => {
   const r: RecordsReply = await chrome.runtime.sendMessage({ type: 'getRecords' });
+  if (!r.store) return status('Nothing saved yet, so there is nothing to export.');
   const blob = new Blob([JSON.stringify(r.store, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `uet-records-${r.store?.student.rollNo || 'me'}-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `uet-records-${r.store.student.rollNo || 'me'}-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
 });
 

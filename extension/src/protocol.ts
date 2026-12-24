@@ -7,7 +7,7 @@ export type ExtMsg =
   | { type: 'ackChanges' }
   | { type: 'clear' };
 
-export interface SaveReply { ok: true; newChanges: string[] }
+export type SaveReply = { ok: true; newChanges: string[] } | { ok: false }
 export interface RecordsReply { store: RecordsStore | null; changes: string[] }
 /** Popup -> LMS page ("syncNow"). */
 export type SyncReply = { ok: true; courses: number } | { ok: false; error: string };

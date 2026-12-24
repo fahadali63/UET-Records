@@ -12,15 +12,23 @@ signing in again, and when the LMS is down.
 
 ## Install
 
+From the hosted app: **Help & setup → Download extension**, unzip, then open `chrome://extensions`, turn on
+**Developer mode**, press **Load unpacked** and choose the unzipped folder. Reload the LMS if it was already open.
+
+From source, for the app at http://localhost:5174:
+
     npm install
-    npm run build:ext        # builds extension/dist for the app at http://localhost:5174
-    npm run dev              # starts the app
+    npm run build:ext        # writes extension/dist
+    npm run dev
 
-Chrome → `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → choose `extension/dist`.
-Sign in to the LMS (reload it if it was already open), then open http://localhost:5174.
+## Which site may read the records
 
-For a hosted app, build with its origin: `APP_ORIGINS=https://you.github.io npm run build:ext`.
-Any page on these origins can read the records, so keep the list exact.
+Only the app addresses set at build time. On Vercel that is the project's production address. Elsewhere, set it:
+
+    APP_ORIGINS=https://you.example npm run build
+
+Any page on these origins can read the records, so keep the list exact. If the site's address changes,
+students need to download the extension again.
 
 ## What the LMS does not give students
 
@@ -32,4 +40,5 @@ Any page on these origins can read the records, so keep the list exact.
 ## Phones
 
 Chrome on Android doesn't run extensions. Use **Export file** on your laptop and import it in the
-app on your phone (Help page).
+app on your phone (Help page). To move your own scores, logged classes and timetable too, use
+**Settings → Save backup** instead.

@@ -29,7 +29,7 @@ chrome.runtime.onMessage.addListener((msg: ExtMsg, _sender, reply) => {
       await chrome.storage.local.set({ records: msg.store, changes: all });
       await badge(all);
       reply({ ok: true, newChanges: fresh } satisfies SaveReply);
-    });
+    }).catch(e => { console.error('[UET Records]', e); reply({ ok: false } satisfies SaveReply); }); // always answer, or the LMS page waits forever
     return true;
   }
   if (msg.type === 'getRecords') { load().then(r => reply(r satisfies RecordsReply)); return true; }
