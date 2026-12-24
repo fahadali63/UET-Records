@@ -25,23 +25,27 @@ This is a student project. It is not an official UET service.
 - **Courses, results, attendance** come from `lms.uet.edu.pk` through a small [Chrome extension](extension/README.md).
   It reads your own records with the session you are already signed in to. It never sees your password and never
   changes anything on the LMS.
-- **Class and exam times** are not on the LMS. Add them by hand, or import an Excel or CSV file.
+- **Class and exam times** are not on the LMS. Add them by hand, or upload the timetable or
+  date sheet as a PDF, Excel or CSV file.
 - **Nothing is sent to a server.** There is no backend and no tracking. Use **Settings → Save backup** to move to
   another browser or phone.
 
 ### Importing a timetable or date sheet
 
-The file needs one heading row, then one row per class or paper. Column order doesn't matter, and the app has a
-template to download.
+**PDF.** The app finds your LMS courses in it and ticks your section. If a course is in several semesters' tables, it
+takes the one for your semester, worked out from your roll number. It reads day-and-time grids (either way round,
+including labs merged over several periods) and lists. The PDF needs real text and visible table lines: scans, photos
+and tables without borders can't be read. A grid cell must name the course by its code or full title.
+
+**Excel or CSV.** The file needs one heading row, then one row per class or paper. Column order doesn't matter, and the
+app has a template to download.
 
 | | Needed | Optional |
 |---|---|---|
 | Classes | Code, Day, Time (or Start and End) | Title, Section, Teacher, Room |
 | Exams | Code, Date, Time (or Start and End) | Title, Section, Exam, Room |
 
-Your LMS courses are ticked for you, and you check the list before anything is added. Rows that can't be read are
-listed, not guessed. Importing a newer file shows what changed. A classmate can import the file you get from **CSV**.
-PDFs, photos and grid-style timetables (days across, times down) can't be read.
+You check the list before anything is added. Rows that can't be read are listed, not guessed. Importing a newer file shows what changed. A classmate can import the file you get from **CSV**.
 
 ## Good to know
 
@@ -51,7 +55,7 @@ PDFs, photos and grid-style timetables (days across, times down) can't be read.
 
 ## Run it
 
-Needs Node 22.12 or newer.
+Needs Node 22.13 or newer.
 
 ```bash
 npm install

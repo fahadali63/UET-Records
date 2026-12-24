@@ -24,7 +24,7 @@ class Timetable {
   get untimed() { return this.missing(this.courses.filter(c => c.slots.length)); }
   get unexamined() { return this.missing(this.exams); }
   /** Every course the student is known to take, for matching an imported sheet. */
-  get mine() { return ui.coursesOf(this.semester).map(({ code, section }) => ({ code, section })).concat(this.missing(ui.coursesOf(this.semester), this.courses)); }
+  get mine() { return ui.coursesOf(this.semester).map(({ code, title, section }) => ({ code, title, section })).concat(this.missing(ui.coursesOf(this.semester), this.courses)); }
   private missing(have: { code: string }[], from: { code: string; title: string; section: string }[] = ui.coursesOf(this.semester)) {
     const keys = new Set(have.map(c => codeKey(c.code)));
     return from.filter(c => !keys.has(codeKey(c.code)));

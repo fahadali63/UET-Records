@@ -17,7 +17,9 @@ export default defineConfig({
           { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallbackDenylist: [/\.zip$/] }
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['**/pdf*'], // 1.8 MB that only PDF imports need: kept after the first use instead
+        runtimeCaching: [{ urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/pdf/.test(url.pathname), handler: 'CacheFirst', options: { cacheName: 'pdf-reader', expiration: { maxEntries: 6 } } }],
+        navigateFallbackDenylist: [/\.zip$/] }
     })
   ],
   server: { port: 5174, strictPort: true }, // the extension's bridge is built for this origin

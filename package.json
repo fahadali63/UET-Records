@@ -16,6 +16,7 @@
     "@lucide/svelte": "^1.91.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/chrome": "^0.3.10",
+    "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
     "fflate": "^0.8.4",
     "svelte": "^5.60.2",
@@ -26,10 +27,11 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "pdfjs-dist": "^6.5.438",
     "read-excel-file": "^9.3.32"
   },
   "description": "UET Lahore results, attendance, GPA, timetable and exams, saved on your device",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.13"
   }
 }

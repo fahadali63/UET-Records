@@ -76,9 +76,9 @@ function splitCode(v: Cell): { code: string; title: string } | null {
   return m && { code: `${m[1]}-${m[2]}`, title: m[3]?.trim() ?? '' };
 }
 
-type Head = 'code' | 'title' | 'section' | 'teacher' | 'kind' | 'day' | 'date' | 'time' | 'start' | 'end' | 'duration' | 'room';
+export type Head = 'code' | 'title' | 'section' | 'teacher' | 'kind' | 'day' | 'date' | 'time' | 'start' | 'end' | 'duration' | 'room';
 type Cols = Partial<Record<Head, number>> & { more: { day: number; time?: number; room?: number }[] };
-function columns(row: Cell[]): Cols {
+export function columns(row: Cell[]): Cols {
   const heads = row.map(c => norm(c).toLowerCase());
   const cols: Cols = { more: [] };
   for (const [k, re] of Object.entries(HEADS)) { const i = heads.findIndex(h => re.test(h)); if (i >= 0) cols[k as Head] = i; }

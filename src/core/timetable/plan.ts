@@ -72,7 +72,7 @@ export function mergePlan(plan: Plan, add: Plan): { plan: Plan; changes: string[
   const courses = [...plan.courses], exams = [...plan.exams];
   for (const c of add.courses) {
     const i = courses.findIndex(x => codeKey(x.code) === codeKey(c.code));
-    if (i < 0) { courses.push(c); changes.push(`${c.code} added: ${slotsText(c)}`); continue; }
+    if (i < 0) { courses.push({ ...c, title: c.title || c.code }); changes.push(`${c.code} added: ${slotsText(c)}`); continue; }
     const old = courses[i];
     // A blank in the new file is not news: keep what the student already had.
     const next = { code: old.code, title: old.title || c.title, section: c.section || old.section, teacher: c.teacher || old.teacher, slots: c.slots.length ? c.slots : old.slots };

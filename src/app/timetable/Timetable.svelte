@@ -59,7 +59,7 @@
   </section>
   <p class="legend faint small" aria-hidden="true"><span><i></i>lecture</span><span><i class="l"></i>lab</span><span><i class="c"></i>clash</span><span><i class="o"></i>day off</span></p>
 {:else if !tt.untimed.length}
-  <div class="card empty"><b>No classes yet</b><p class="muted small">Add your classes one by one, or import an Excel or CSV list. After you sync with the LMS, your registered courses are listed here for you.</p></div>
+  <div class="card empty"><b>No classes yet</b><p class="muted small">Add your classes one by one, or upload the timetable as a PDF, Excel or CSV file. After you sync with the LMS, your registered courses are listed here for you.</p></div>
 {/if}
 
 {#if form}<CourseForm {...form} onclose={() => (form = null)} />{/if}

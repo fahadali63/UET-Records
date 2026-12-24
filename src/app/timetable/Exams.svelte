@@ -50,7 +50,7 @@
     {/each}
   </section>
 {:else}
-  <div class="card empty"><b>No exams yet</b><p class="muted small">Add each paper when the date sheet is out, or import it from an Excel or CSV list.</p></div>
+  <div class="card empty"><b>No exams yet</b><p class="muted small">Add each paper when the date sheet is out, or upload it as a PDF, Excel or CSV file.</p></div>
 {/if}
 
 {#if tt.unexamined.length}
