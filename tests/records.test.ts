@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildRecords, fetchRaw, semesterName, SignedOut, splitSubject, type Raw, type Rpc } from '../src/core/records/uet';
 import { attendanceSummary, cgpa, gpa, gradeOf, marksSummary, neededOnRemaining } from '../src/core/records/calc';
 import { diffResults, newer } from '../src/core/records/merge';
+import { cleanSettings } from '../src/core/validate';
 
 // Made-up student and grades; only the row shapes follow the real portal.
 const ME: [number, string] = [7, 'Test Student'];
@@ -87,6 +88,11 @@ describe('sums', () => {
     expect(m).toMatchObject({ covered: 20, earned: 15.5, percentSoFar: 77.5 });
     expect(gradeOf(m)).toEqual({ grade: 'B+', final: false });
     expect(neededOnRemaining(m, 75)).toBeCloseTo((75 - 15.5) / 80 * 100);
+  });
+  it('never suggests A+, but still counts one from the LMS as 4.0', () => {
+    expect(gradeOf({ covered: 100, earned: 98, percentSoFar: 98, finalGrade: null })).toEqual({ grade: 'A', final: false });
+    expect(gpa([{ credits: 3, grade: 'A+' }, { credits: 3, grade: 'B' }])).toBe(3.5);
+    expect(cleanSettings({ attendance: 75, target: 'A+' }).target).toBe('A');
   });
   it('works out classes you can miss at 75%', () => {
     const att = (p: number, a: number) => attendanceSummary({ code: '', title: '', section: '', semester: '', entries: [...Array(p).fill({ date: '', presence: 'P' }), ...Array(a).fill({ date: '', presence: 'A' })] });

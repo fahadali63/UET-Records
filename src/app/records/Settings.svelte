@@ -32,7 +32,7 @@
     </div>
     <div class="row">
       <div><b>Target grade</b><p class="muted small">Used for “what you need on the rest”. The percentages are a rough guess: UET grades relative to the class.</p></div>
-      <select bind:value={settings.target} onchange={saveSettings} aria-label="Target grade">{#each ROUGH_SCALE.slice(0, 9) as [g, p]}<option value={g}>{g} · {p}%+</option>{/each}</select>
+      <select bind:value={settings.target} onchange={saveSettings} aria-label="Target grade">{#each ROUGH_SCALE.slice(0, 8) as [g, p]}<option value={g}>{g} · {p}%+</option>{/each}</select>
     </div>
   </section>
 

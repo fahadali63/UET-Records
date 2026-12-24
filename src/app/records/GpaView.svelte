@@ -2,7 +2,7 @@
   import Icon from '../Icon.svelte';
   import { ui } from '../ui.svelte';
   import { rec } from './state.svelte';
-  import { GRADE_POINTS, cgpa, gradeOf, gpa, marksSummary, sortSemesters } from '../../core/records/calc';
+  import { ROUGH_SCALE, cgpa, gradeOf, gpa, marksSummary, sortSemesters } from '../../core/records/calc';
   import { signed } from './status';
 
   const sems = $derived(rec.store ? sortSemesters(Object.values(rec.store.transcript)) : []);
@@ -23,7 +23,7 @@
   const planned = $derived(current.filter(c => plan[c.code]).map(c => ({ code: c.code, ...plan[c.code] })));
   const projSgpa = $derived(gpa(planned));
   const projCgpa = $derived(cgpa(sems, planned));
-  const grades = Object.keys(GRADE_POINTS);
+  const grades = ROUGH_SCALE.map(([g]) => g);
 
   /* ---- trend chart: SGPA and CGPA on one 0–4 GPA axis ---- */
   const W = 640, H = 220, L = 34, R = 16, T = 14, B = 30;

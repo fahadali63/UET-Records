@@ -33,5 +33,5 @@ export const isPlans = (p: any): p is Record<string, Plan> => each(p, isPlan);
 export interface Settings { attendance: number; target: string }
 export function cleanSettings(s: any): Settings {
   const a = Number(obj(s) ? s.attendance : NaN);
-  return { attendance: a >= 1 ? Math.min(99, Math.max(50, Math.round(a))) : 75, target: obj(s) && str(s.target) ? s.target : 'B+' };
+  return { attendance: a >= 1 ? Math.min(99, Math.max(50, Math.round(a))) : 75, target: obj(s) && str(s.target) ? (s.target === 'A+' ? 'A' : s.target) : 'B+' };
 }

@@ -51,7 +51,7 @@
 
 <div class="bar">
   <label class="field">Target grade
-    <select bind:value={settings.target} onchange={saveSettings}>{#each ROUGH_SCALE.slice(0, 9) as [g, p]}<option value={g}>{g} · about {p}%</option>{/each}</select>
+    <select bind:value={settings.target} onchange={saveSettings}>{#each ROUGH_SCALE.slice(0, 8) as [g, p]}<option value={g}>{g} · about {p}%</option>{/each}</select>
   </label>
   <p class="faint small">UET grades relative to the class, so these percentages are only a rough guide. The LMS shows students the final result, not each score; add your own scores below.</p>
 </div>
