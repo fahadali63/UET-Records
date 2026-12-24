@@ -56,7 +56,7 @@ export function neededOnRemaining(s: MarksSummary, target: number): number | nul
 /* ---------- grades & GPA ---------- */
 
 /** UET grade points (UG Semester Regulations, section 10c). W, WF, I and IP carry none.
- *  A+ is worth the same as A, and new reads save it as A; it stays here for records saved before that. */
+ *  A+ is worth the same as A, so the app never offers it; it stays here so an A+ on the LMS still counts. */
 export const GRADE_POINTS: Record<string, number> = {
   'A+': 4, A: 4, 'A-': 3.7, 'B+': 3.3, B: 3, 'B-': 2.7, 'C+': 2.3, C: 2, 'C-': 1.7, 'D+': 1.3, D: 1, F: 0
 };

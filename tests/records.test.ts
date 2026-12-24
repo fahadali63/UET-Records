@@ -89,10 +89,10 @@ describe('sums', () => {
     expect(gradeOf(m)).toEqual({ grade: 'B+', final: false });
     expect(neededOnRemaining(m, 75)).toBeCloseTo((75 - 15.5) / 80 * 100);
   });
-  it('treats A+ as A everywhere', () => {
+  it('keeps an A+ from the LMS as A+, worth the same as A, but never suggests one', () => {
     const r = raw(); r.results[0].rel_grade = 'A+'; r.results[2].rel_grade = 'A+ R';
-    const t = buildRecords(r);
-    expect([t.marks['Fall 2025|MA-101'].finalGrade, t.transcript['Spring 2026'].courses[0].grade]).toEqual(['A', 'A']);
+    const t = buildRecords(r).transcript['Spring 2026'];
+    expect([t.courses[0].grade, t.sgpa]).toEqual(['A+', 4]);
     expect(gradeOf({ covered: 100, earned: 98, percentSoFar: 98, finalGrade: null })).toEqual({ grade: 'A', final: false });
     expect(gpa([{ credits: 3, grade: 'A+' }, { credits: 3, grade: 'B' }])).toBe(3.5);
     expect(cleanSettings({ attendance: 75, target: 'A+' }).target).toBe('A');

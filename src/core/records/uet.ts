@@ -78,8 +78,8 @@ export function semesterName(s: string): string | null {
   return m && m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + ' ' + m[2];
 }
 
-/** A repeated subject's grade carries an "R" suffix on UET transcripts. A+ is the same grade as A, so it is saved as A. */
-const cleanGrade = (g: string) => { const base = g.replace(/\s*R$/, ''); if (base === 'A+') return 'A'; return base in GRADE_POINTS ? base : g; };
+/** A repeated subject's grade carries an "R" suffix on UET transcripts. */
+const cleanGrade = (g: string) => { const base = g.replace(/\s*R$/, ''); return base in GRADE_POINTS ? base : g; };
 
 /** Turns the portal's rows into the app's records. */
 export function buildRecords(raw: Raw, now = new Date()): RecordsStore {
