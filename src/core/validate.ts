@@ -1,0 +1,37 @@
+/** Checks files before they replace saved data, so a damaged file can never break the app. */
+import type { RecordsStore } from './records/types';
+import type { Plan } from './timetable/types';
+
+type Obj = Record<string, any>;
+const obj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const all = (v: unknown, ok: (x: any) => boolean) => Array.isArray(v) && v.every(ok);
+const each = (v: unknown, ok: (x: any) => boolean) => obj(v) && Object.values(v).every(ok);
+const str = (v: unknown) => typeof v === 'string';
+const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+const maybe = (v: unknown) => v === null || num(v);
+
+const assessment = (a: any) => obj(a) && str(a.name) && maybe(a.weightage) && maybe(a.total) && maybe(a.obtained);
+const entry = (e: any) => obj(e) && str(e.date) && (e.presence === 'P' || e.presence === 'A');
+const course = (c: any) => obj(c) && str(c.code) && str(c.title) && str(c.section) && str(c.semester);
+
+export const isRecords = (s: any): s is RecordsStore =>
+  obj(s) && s.schema === 2 && obj(s.student) && str(s.student.rollNo) && str(s.updatedAt) && !isNaN(Date.parse(s.updatedAt)) && all(s.warnings, str) &&
+  each(s.marks, c => course(c) && maybe(c.credits) && maybe(c.finalPercent) && (c.finalGrade === null || str(c.finalGrade)) && str(c.status) && all(c.assessments, assessment)) &&
+  each(s.attendance, c => course(c) && all(c.entries, entry)) &&
+  each(s.transcript, t => obj(t) && str(t.semester) && maybe(t.sgpa) && maybe(t.cgpa) && num(t.creditsEarned) &&
+    all(t.courses, c => obj(c) && str(c.code) && str(c.title) && str(c.grade) && str(c.status) && maybe(c.credits) && maybe(c.percent)));
+
+export interface Mine { scores: Record<string, any[]>; classes: Record<string, any[]> }
+export const isMineData = (m: any): m is Mine => obj(m) && each(m.scores, l => all(l, assessment)) && each(m.classes, l => all(l, entry));
+
+const times = (x: Obj) => num(x.start) && num(x.end) && x.start >= 0 && x.end > x.start && str(x.room);
+export const isPlan = (p: any): p is Plan => obj(p) &&
+  all(p.courses, c => obj(c) && [c.code, c.title, c.section, c.teacher].every(str) && all(c.slots, s => obj(s) && Number.isInteger(s.day) && s.day >= 0 && s.day < 7 && times(s))) &&
+  all(p.exams, e => obj(e) && [e.code, e.title, e.section, e.kind].every(str) && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && times(e));
+export const isPlans = (p: any): p is Record<string, Plan> => each(p, isPlan);
+
+export interface Settings { attendance: number; target: string }
+export function cleanSettings(s: any): Settings {
+  const a = Number(obj(s) ? s.attendance : NaN);
+  return { attendance: a >= 1 ? Math.min(99, Math.max(50, Math.round(a))) : 75, target: obj(s) && str(s.target) ? s.target : 'B+' };
+}
