@@ -8,6 +8,7 @@
  */
 import { newer } from '../../core/records/merge';
 import { sameRoll, type Profile } from '../../core/records/person';
+import type { FeeItem } from '../../core/records/fees';
 import { cleanSettings, isMineData, isOthers, isProfile, isRecords, type Mine, type Others } from '../../core/validate';
 import { keyOf, type Assessment, type AttendanceEntry, type CourseMarks, type Presence, type RecordsStore } from '../../core/records/types';
 
@@ -24,6 +25,8 @@ export const rec = $state({
   /** Whose app this is. null until they have said so on the first screen. */
   get profile() { return people.profile; },
   get others() { return people.others; },
+  /** Fees read by the extension; undefined when it has read none. */
+  get fees() { return this.store?.fees; },
   get rollNo(): string { return people.profile?.rollNo ?? this.store?.student.rollNo ?? ''; },
   changes: [] as string[],
   extension: '' as string, // extension version when connected
@@ -65,6 +68,15 @@ export function logClass(c: { semester: string; code: string }, presence: Presen
 }
 export function undoClass(c: { semester: string; code: string }) { mine.classes[myKey(c)] = myClasses(c).slice(0, -1); saveMine(); }
 
+/* ---- challans the student typed in ---- */
+export const ownFees = (): FeeItem[] => mine.fees?.[rec.rollNo] ?? [];
+export function saveFee(f: FeeItem) {
+  const list = mine.fees?.[rec.rollNo] ?? [], at = list.findIndex(x => x.key === f.key);
+  mine.fees = { ...mine.fees, [rec.rollNo]: at < 0 ? [f, ...list] : list.map((x, i) => (i === at ? f : x)) };
+  saveMine();
+}
+export function removeFee(key: string) { mine.fees = { ...mine.fees, [rec.rollNo]: (mine.fees?.[rec.rollNo] ?? []).filter(f => f.key !== key) }; saveMine(); }
+
 function accept(store: RecordsStore | null, chosen = false): boolean {
   if (!isRecords(store)) return false;
   const roll = store.student.rollNo, me = people.profile;
@@ -88,6 +100,7 @@ function accept(store: RecordsStore | null, chosen = false): boolean {
 /** Called with (from, to) when what is saved under one number moves to another. */
 export const onRename: ((from: string, to: string) => void)[] = [(from, to) => {
   for (const part of [mine.scores, mine.classes] as Record<string, unknown[]>[]) for (const k of Object.keys(part)) if (k.startsWith(from + '|')) { part[to + k.slice(from.length)] ??= part[k]; delete part[k]; }
+  if (mine.fees?.[from]) { mine.fees[to] ??= mine.fees[from]; delete mine.fees[from]; }
   saveMine();
 }];
 const keep = () => { write(PROFILE, $state.snapshot(people.profile)); write(OTHERS, $state.snapshot(people.others)); if (rec.store) write(KEY, $state.snapshot(rec.store)); else localStorage.removeItem(KEY); };

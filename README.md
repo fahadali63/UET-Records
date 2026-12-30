@@ -16,6 +16,8 @@ This is a student project. It is not an official UET service.
 | **Attendance** | How many more classes you can miss at UET's 75% minimum; log the classes teachers don't post |
 | **GPA** | SGPA and CGPA by semester, transcript, and a what-if calculator |
 | **Print DMC** | Your results on a single A4 page, to print or save as a PDF, with a space for the department to sign and stamp. It says it needs that verification |
+| **Fees** | Your challans, what is still to pay and by when, with dues summary, scholarships and student profile |
+| **Surveys** | Which course surveys are open, and which you have filled in |
 | **Timetable** | Your week with clashes and free time; saves as an image to share or a phone wallpaper |
 | **Exams** | Your papers by date, with a countdown and clashes |
 
@@ -25,12 +27,16 @@ This is a student project. It is not an official UET service.
 
 - **Your name and registration number** are asked first. The number sets your semester and department, and opens the records
   saved under it on that device. You can add a photo, and change all of it in **Settings**. On a new device, open your backup.
-- **Courses, results, attendance** come from `lms.uet.edu.pk` through a small [Chrome extension](extension/README.md).
+- **Fees** come from the LMS's Dues Management pages (through the extension) and from UET's finance site,
+  `fms.uet.edu.pk`, which finds challans by CNIC. Enter your CNIC once on the Fees page and the app checks it by itself.
+- **Courses, results, attendance, dues and surveys** come from `lms.uet.edu.pk` through a small [Chrome extension](extension/README.md).
   It reads your own records with the session you are already signed in to. It never sees your password and never
   changes anything on the LMS.
 - **Class and exam times** are not on the LMS. Add them by hand, or upload your department's timetable or
   date sheet as a PDF, a scan or photo, or an Excel or CSV file.
-- **Nothing is sent to a server.** There is no backend and no tracking. Use **Settings → Save backup** to move to
+- **Your records are not sent anywhere.** There is no tracking and no database. One small function (`api/fees.ts`) passes
+  your CNIC on to UET's finance site, because browsers do not let a page read another site. It stores and logs nothing.
+  The CNIC is kept only on your device, and not in backups. Use **Settings → Save backup** to move to
   another browser or phone.
 
 ### Importing a timetable or date sheet

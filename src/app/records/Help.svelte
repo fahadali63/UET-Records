@@ -11,7 +11,7 @@
 
 <section class="hero card">
   <h2>Your results, attendance and GPA, always open</h2>
-  <p class="muted">The extension saves a copy of your LMS records, so you can open them here without signing in, even when the LMS is down. The copy stays on your device, and your password is never read.</p>
+  <p class="muted">The extension saves a copy of your LMS records, so you can open them here without signing in, even when the LMS is down. It reads your dues and course surveys too. The copy stays on your device, and your password is never read.</p>
   <div class="status" class:on={!!rec.extension}>
     {rec.extension ? `Extension connected (v${rec.extension})` : 'Extension not detected in this browser'}
   </div>

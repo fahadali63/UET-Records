@@ -6,16 +6,16 @@
 
 {#if rec.changes.length}
   <section class="card list">
-    <div class="head"><h2>New on the LMS</h2><button class="btn" onclick={ackChanges}>Mark all as seen</button></div>
+    <div class="head"><h2>New since you last looked</h2><button class="btn" onclick={ackChanges}>Mark all as seen</button></div>
     {#each [...rec.changes].reverse() as c}
-      <button class="item" onclick={() => ui.go('marks', c.split(' ')[0])}>
+      <button class="item" onclick={() => c.startsWith('Fees:') ? ui.go('fees') : c.startsWith('Survey open:') ? ui.go('surveys') : ui.go('marks', c.split(' ')[0])}>
         <span class="t">{c}</span><Icon name="chevron" />
       </button>
     {/each}
   </section>
 {:else}
   <div class="card empty">
-    <div><b>You're up to date</b><p class="muted small">New or changed results show up here after the extension reads the LMS.</p></div>
+    <div><b>You're up to date</b><p class="muted small">New or changed results and challans show up here after the extension reads them.</p></div>
   </div>
 {/if}
 

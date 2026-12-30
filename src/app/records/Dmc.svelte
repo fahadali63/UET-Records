@@ -16,6 +16,9 @@
   const GUESS: Record<string, string> = { CRP: 'B.Sc. City and Regional Planning' };
   const program = $derived(rec.profile?.program ?? GUESS[departmentOf(rec.rollNo)] ?? '');
 
+  /** Typed in here, or as the LMS profile has it. */
+  const father = $derived(rec.profile?.father ?? rec.store?.dues?.profile?.find(([k]) => /father/i.test(k))?.[1] ?? '');
+
   let photo = $state(true), percent = $state(false), running = $state(false);
   let room = $state(0);
   const PAPER = 794; // A4 at 96 pixels to the inch
@@ -24,7 +27,7 @@
   let paper = $state<HTMLElement>(), sheet = $state<HTMLElement>(), fontsIn = $state(false);
   document.fonts.ready.then(() => (fontsIn = true));
   $effect(() => {
-    void [years, running && current, percent, photo && rec.profile?.photo, program, rec.profile?.name, rec.profile?.father, fontsIn, room];
+    void [years, running && current, percent, photo && rec.profile?.photo, program, rec.profile?.name, father, fontsIn, room];
     if (!paper || !sheet) return;
     const css = getComputedStyle(paper), box = paper.getBoundingClientRect(), k = box.height / paper.offsetHeight;
     const end = box.bottom - parseFloat(css.paddingBottom) * k;
@@ -48,7 +51,7 @@
   <section class="card tools">
     <div class="fields">
       <label>Program<input value={program} maxlength="60" placeholder="B.Sc. Civil Engineering" oninput={e => setDetails({ program: e.currentTarget.value })}></label>
-      <label>Father's name<input value={rec.profile?.father ?? ''} maxlength="60" placeholder="Leave empty to leave out" oninput={e => setDetails({ father: e.currentTarget.value })}></label>
+      <label>Father's name<input value={father} maxlength="60" placeholder="Leave empty to leave out" oninput={e => setDetails({ father: e.currentTarget.value })}></label>
     </div>
     <div class="opts">
       {#if rec.profile?.photo}<label><input type="checkbox" bind:checked={photo}> Photo</label>{:else}<button class="btn" onclick={() => ui.go('settings')}>Add a photo</button>{/if}
@@ -76,7 +79,7 @@
           <div><dt>Name</dt><dd>{rec.profile?.name}</dd></div>
           <div><dt>Registration no.</dt><dd>{rec.rollNo}</dd></div>
           <div><dt>Session</dt><dd>{rec.rollNo.slice(0, 4)}</dd></div>
-          {#if rec.profile?.father}<div><dt>Father's name</dt><dd>{rec.profile.father}</dd></div>{/if}
+          {#if father}<div><dt>Father's name</dt><dd>{father}</dd></div>{/if}
           {#if program}<div class="wide"><dt>Program</dt><dd>{program}</dd></div>{/if}
         </dl>
         <div class="sum"><div><b>{f3(cg)}</b><span>CGPA of 4.0</span></div><div><b>{creditsEarned(sems)}</b><span>credit hours earned</span></div></div>

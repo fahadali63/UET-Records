@@ -1,6 +1,10 @@
 /** Student records read from UET's LMS (lms.uet.edu.pk, Odoo).
  *  Everything is keyed on semester + course CODE, never on course name. */
 
+import type { Fees } from './fees';
+import type { Pair } from './portal';
+import type { Survey } from './surveys';
+
 export interface Assessment {
   name: string;
   weightage: number | null;
@@ -70,6 +74,11 @@ export interface RecordsStore {
   attendance: Record<string, CourseAttendance>;
   /** key: semester name */
   transcript: Record<string, TranscriptSemester>;
+  /** Missing in copies made before version 1.1 of the extension, and when the LMS shows no fee page. */
+  fees?: Fees;
+  /** The other Dues Management pages, under the LMS's own labels. */
+  dues?: { profile?: Pair[]; summary?: Pair[][]; scholarships?: Pair[][] };
+  surveys?: Survey[];
   /** Things the reader could not interpret; shown in the app so bugs are visible. */
   warnings: string[];
 }

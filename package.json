@@ -20,6 +20,7 @@
     "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
     "fflate": "^0.8.4",
+    "happy-dom": "^21.0.4",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
     "tesseract.js": "^7.0.0",

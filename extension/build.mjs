@@ -23,7 +23,9 @@ await build({
 const manifest = JSON.parse(readFileSync(join(here, 'manifest.json'), 'utf8'));
 manifest.content_scripts[1].matches = origins.map(o => o + '/*');
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
-copyFileSync(join(here, 'src', 'popup.html'), join(out, 'popup.html'));
+for (const f of ['popup.html', 'popup.css']) copyFileSync(join(here, 'src', f), join(out, f));
+mkdirSync(join(out, 'fonts'), { recursive: true });
+for (const w of [400, 500, 600, 700]) copyFileSync(join(here, `../node_modules/@fontsource/poppins/files/poppins-latin-${w}-normal.woff2`), join(out, 'fonts', `${w}.woff2`));
 cpSync(join(here, 'icons'), join(out, 'icons'), { recursive: true });
 
 const zip = process.argv.indexOf('--zip');

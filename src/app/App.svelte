@@ -16,6 +16,9 @@
   import MarksView from './records/MarksView.svelte';
   import AttendanceView from './records/AttendanceView.svelte';
   import GpaView from './records/GpaView.svelte';
+  import Fees from './records/Fees.svelte';
+  import { autoCheck } from './records/feeSync.svelte';
+  import Surveys from './records/Surveys.svelte';
   import Dmc from './records/Dmc.svelte';
   import Updates from './records/Updates.svelte';
   import Settings from './records/Settings.svelte';
@@ -47,8 +50,10 @@
     return () => io.disconnect();
   });
 
+  const openSurveys = $derived((rec.store?.surveys ?? []).filter(s => s.state === 'open').length);
   const unseen = $derived(rec.changes.length);
   $effect(() => tt.adopt());
+  $effect(() => { if (rec.profile) autoCheck(); });
   onMount(() => {
     connect();
     const key = (e: KeyboardEvent) => {
@@ -67,7 +72,9 @@
     { title: 'Records', items: [
       { id: 'marks', label: 'Marks', icon: 'marks' },
       { id: 'attendance', label: 'Attendance', icon: 'calendar' },
-      { id: 'gpa', label: 'GPA', icon: 'gpa' }
+      { id: 'gpa', label: 'GPA', icon: 'gpa' },
+      { id: 'fees', label: 'Fees', icon: 'fees' },
+      { id: 'surveys', label: 'Surveys', icon: 'surveys' }
     ] },
     { title: 'Schedule', items: [
       { id: 'timetable', label: 'Timetable', icon: 'timetable' },
@@ -79,19 +86,19 @@
     { id: 'attendance', label: 'Attendance', icon: 'calendar' }, { id: 'timetable', label: 'Timetable', icon: 'timetable' }
   ];
   const MORE: Item[] = [
-    { id: 'gpa', label: 'GPA', icon: 'gpa' }, { id: 'exams', label: 'Exams', icon: 'sheet' },
+    { id: 'gpa', label: 'GPA', icon: 'gpa' }, { id: 'fees', label: 'Fees', icon: 'fees' }, { id: 'surveys', label: 'Surveys', icon: 'surveys' }, { id: 'exams', label: 'Exams', icon: 'sheet' },
     { id: 'updates', label: 'Updates', icon: 'bell' }, { id: 'settings', label: 'Settings', icon: 'settings' }, { id: 'help', label: 'Help & setup', icon: 'help' }
   ];
   const tabIndex = $derived(TABS.findIndex(t => t.id === ui.page));
   const TITLE: Record<Page, string> = {
-    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', dmc: 'Print DMC', timetable: 'Timetable',
+    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', dmc: 'Print DMC', fees: 'Fees and dues', surveys: 'Course surveys', timetable: 'Timetable',
     exams: 'Exams', updates: 'Updates', settings: 'Settings', help: 'Help & setup'
   };
   const SUB: Record<Page, string> = {
     overview: '', marks: 'Results, assessment weights and what you need',
-    attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator', dmc: 'Your results on one page, for your department to sign and stamp',
+    attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator', dmc: 'Your results on one page, for your department to sign and stamp', fees: 'What you have paid, and what is still to pay', surveys: 'Which ones are open, and which you have filled in',
     timetable: 'Your week, with clashes and free time', exams: 'Your papers by date, with clashes',
-    updates: 'Results posted or changed on the LMS', settings: 'Your details, theme, attendance limit and backup', help: 'Install the extension and sync your records'
+    updates: 'New results, and new or paid challans', settings: 'Your details, theme, attendance limit and backup', help: 'Install the extension and sync your records'
   };
   /* the selected nav item and tab, for the gliding highlight */
   let side = $state<HTMLElement>(), tabs = $state<HTMLElement>();
@@ -122,6 +129,7 @@
         {#each g.items as it}
           <button class="item" data-id={it.id} aria-current={ui.page === it.id ? 'page' : undefined} onclick={() => ui.go(it.id)} use:pressable={0.97}>
             <Icon name={it.icon} size={18} /> <span>{it.label}</span>
+            {#if it.id === 'surveys' && openSurveys}<span class="todo-n num">{openSurveys}<span class="sr"> open</span></span>{/if}
           </button>
         {/each}
       {/each}
@@ -184,6 +192,8 @@
       {:else if ui.page === 'attendance'}<AttendanceView />
       {:else if ui.page === 'gpa'}<GpaView />
       {:else if ui.page === 'dmc'}<Dmc />
+      {:else if ui.page === 'fees'}<Fees />
+      {:else if ui.page === 'surveys'}<Surveys />
       {:else if ui.page === 'updates'}<Updates />
       {:else if ui.page === 'settings'}<Settings />
       {:else if ui.page === 'help'}<Help />
@@ -246,6 +256,7 @@
   .side .item[aria-current='page'] :global(svg) { color: var(--accent); }
   .item span:first-of-type { flex: 1; }
   .count { min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--alert-bg); color: var(--on-alert); font-size: var(--fs-xs); font-weight: 600; display: grid; place-items: center; }
+  .todo-n { font-size: var(--fs-sm); font-weight: 600; }
   .foot { padding-top: 8px; border-top: 1px solid var(--border); }
   .me { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 12px 8px 4px; border-top: 1px solid var(--border); }
   .avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); box-shadow: inset 0 0 0 1.5px var(--text); font-size: var(--fs-sm); font-weight: 600; flex: none; }

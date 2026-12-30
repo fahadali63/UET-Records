@@ -23,10 +23,24 @@ const ocr: Plugin = {
   generateBundle() { for (const [name, from] of Object.entries(OCR)) this.emitFile({ type: 'asset', fileName: 'ocr/' + name, source: readFileSync('node_modules/' + from) }); }
 };
 
+/** The one server function (api/fees.ts), for `npm run dev`. Vercel runs it on the site. */
+const api: Plugin = {
+  name: 'api',
+  configureServer(server) {
+    server.middlewares.use('/api/fees', async (req, res) => {
+      const { POST } = await server.ssrLoadModule('/api/fees.ts'), parts: Uint8Array[] = [];
+      for await (const c of req) parts.push(c);
+      const r: Response = await POST(new Request('http://' + req.headers.host + '/api/fees', { method: 'POST', headers: Object.fromEntries(Object.entries(req.headers).filter((h): h is [string, string] => typeof h[1] === 'string')), body: Buffer.concat(parts) }));
+      res.writeHead(r.status, Object.fromEntries(r.headers)).end(await r.text());
+    });
+  }
+};
+
 export default defineConfig({
   plugins: [
     svelte(),
     ocr,
+    api,
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'script-defer', // an external file: the site's CSP blocks inline scripts

@@ -17,20 +17,21 @@ export type Rpc = (path: string, params: Record<string, unknown>) => Promise<any
 export class SignedOut extends Error { constructor() { super('You are not signed in to the UET LMS.'); } }
 
 type Ref = [number, string] | false;
-interface Register { student_id: Ref; section_id: Ref; subject_name: string | false; semester_name: string | false; credit_hr: number }
+interface Register { id?: number; student_id: Ref; section_id: Ref; subject_name: string | false; semester_name: string | false; credit_hr: number }
 interface Result { student_id: Ref; subject_name_for_grade_book: string | false; semester_name: string | false; ch_rel: number; weightage: number; rel_grade: string | false; result_uo_status_rel: string | false; section_name: string | false }
 interface AssessmentRow { section_id: Ref; name: string | false; weightage: number; total_marks: number }
 interface Head { id: number; date: string | false; section_id: Ref }
 interface Detail { student_id: Ref; attendance_id: Ref; status: string | false }
 
-export interface Raw { rollNo: string; registers: Register[]; results: Result[]; assessments: AssessmentRow[]; heads: Head[]; details: Detail[] }
+/** ids: for reading the fees afterwards. */
+export interface Raw { ids?: { uid: number; student: number; registers: number[] }; rollNo: string; registers: Register[]; results: Result[]; assessments: AssessmentRow[]; heads: Head[]; details: Detail[] }
 
 const PAGE = 500;
 const refId = (r: Ref) => (r ? r[0] : 0);
 const text = (v: string | false | null | undefined) => (v || '').replace(/\s+/g, ' ').trim();
 
 /** Fetches everything the app needs. */
-export async function fetchRaw(rpc: Rpc): Promise<Raw> {
+export async function fetchRaw(rpc: Rpc, step: (label: string) => void = () => {}): Promise<Raw> {
   const session = await rpc('/web/session/get_session_info', {});
   if (!session?.uid) throw new SignedOut();
   const call = (model: string, method: string, args: unknown[], kwargs = {}) => rpc('/web/dataset/call_kw', { model, method, args, kwargs });
@@ -53,17 +54,19 @@ export async function fetchRaw(rpc: Rpc): Promise<Raw> {
   if (!sid) throw new Error('This LMS account is not linked to a student record.');
   const [profile] = await call('obe.core.student', 'read', [[sid], ['roll_no']]);
 
+  step('Courses and results');
   const own: [string, string, number][] = [['student_id', '=', sid]];
   const mine = <T extends { student_id: Ref }>(rows: T[]) => rows.filter(r => refId(r.student_id) === sid);
   const registers = mine(await all<Register>('obe.core.register', own, ['student_id', 'section_id', 'subject_name', 'semester_name', 'credit_hr']));
   const results = mine(await all<Result>('obe.core.result', own, ['student_id', 'subject_name_for_grade_book', 'semester_name', 'ch_rel', 'weightage', 'rel_grade', 'result_uo_status_rel', 'section_name']));
   if (!registers.length && !results.length) throw new Error('The LMS returned no courses for your account.');
 
+  step('Assessments and attendance');
   const sections = [...new Set(registers.map(r => refId(r.section_id)).filter(Boolean))];
   const assessments = await byIds<AssessmentRow>('obe.section.assessment', 'section_id', sections, ['section_id', 'name', 'weightage', 'total_marks']);
   const details = mine(await all<Detail>('obe.section.attendance.detail', own, ['student_id', 'attendance_id', 'status']));
   const heads = await byIds<Head>('obe.section.attendance', 'id', [...new Set(details.map(d => refId(d.attendance_id)).filter(Boolean))], ['date', 'section_id']);
-  return { rollNo: text(profile?.roll_no), registers, results, assessments, heads, details };
+  return { ids: { uid: session.uid, student: sid, registers: registers.flatMap(r => r.id ?? []) }, rollNo: text(profile?.roll_no), registers, results, assessments, heads, details };
 }
 
 /** "CRP-208L Transportation Planning" -> code and title. null if it does not look like a UET course. */

@@ -1,16 +1,22 @@
+import type { Shape } from '../../src/core/records/portal';
 import type { RecordsStore } from '../../src/core/records/types';
 
 /** Messages inside the extension (content scripts / popup -> background). */
 export type ExtMsg =
-  | { type: 'save'; store: RecordsStore }
+  | { type: 'save'; store: RecordsStore; shape: Shape | null }
+  /** Asks the finance site for the challans of one CNIC. Only the LMS page may send it, with the CNIC of the student signed in there. */
+  | { type: 'fms'; cnic: string }
+  /** Where a read has got to, for the popup. */
+  | { type: 'progress'; step: number; of: number; label: string }
   | { type: 'getRecords' }
   | { type: 'ackChanges' }
   | { type: 'clear' };
 
 export type SaveReply = { ok: true; newChanges: string[] } | { ok: false }
-export interface RecordsReply { store: RecordsStore | null; changes: string[] }
+export interface RecordsReply { store: RecordsStore | null; changes: string[]; shape?: Shape | null }
+export interface FmsReply { html?: string; error?: string }
 /** Popup -> LMS page ("syncNow"). */
-export type SyncReply = { ok: true; courses: number } | { ok: false; error: string };
+export type SyncReply = { ok: true; courses: number; fees: number | null; surveys: number | null } | { ok: false; error: string };
 
 /** window.postMessage protocol between the app page and the bridge script. */
 export const APP = 'uet-records-app';

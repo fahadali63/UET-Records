@@ -62,7 +62,7 @@ describe('fetching', () => {
   };
   it("only ever reads, and drops other students' rows if the portal ignores a filter", async () => {
     const other = { ...data.registers[0], student_id: [8, 'Someone else'] as [number, string] };
-    expect(await fetchRaw(rpc([other]))).toEqual(data);
+    expect(await fetchRaw(rpc([other]))).toEqual({ ...data, ids: { uid: 5, student: 7, registers: [] } });
     expect([...methods].sort()).toEqual(['read', 'search_read']);
   });
   it('reads past the first page', async () => {

@@ -4,6 +4,8 @@
   import Icon from '../Icon.svelte';
   import Help from './Help.svelte';
   import { ui, type Course } from '../ui.svelte';
+  import { outstanding, rupees } from '../../core/records/fees';
+  import { allFees } from './feeSync.svelte';
   import { rec, settings } from './state.svelte';
   import { time, tt } from '../timetable/state.svelte';
   import { pressable } from '../motion';
@@ -173,6 +175,7 @@
   const next = $derived(cur && current ? classIn(tt.courses.filter(c => isFor(c, cur.c))) : null);
   const anyClass = $derived(classIn(tt.courses));
   const anyExam = $derived(upcoming(tt.exams, time.now)[0] ?? null);
+  const owed = $derived(outstanding(allFees()).total);
   const cg = $derived(sortSemesters(Object.values(store?.transcript ?? {})).at(-1)?.cgpa ?? null);
 
   /* ── change: when another course comes into focus, GSAP carries the numbers, bars and strip over to it ── */
@@ -221,7 +224,8 @@
   {#if store}<button onclick={() => ui.go('gpa')}><span class="k">CGPA</span><b class="num">{cg !== null ? cg.toFixed(2) : '–'}</b></button>{/if}
   <button onclick={() => ui.go('timetable')}><span class="k">Next class{anyClass ? ` · ${anyClass.when}` : ''}</span><b>{anyClass ? anyClass.title : 'Add your timetable'}</b></button>
   <button onclick={() => ui.go('exams')}><span class="k">Next exam{anyExam ? ` · ${inDays(daysUntil(anyExam.date, time.now))}, ${clock(anyExam.start)}` : ''}</span><b>{anyExam ? anyExam.title || anyExam.code : 'Add your date sheet'}</b></button>
-  {#if store}<button onclick={() => ui.go('marks')}><span class="k">Results out</span><b class="num">{all.filter(r => r.done).length} of {all.length}</b></button>{/if}
+  {#if owed}<button onclick={() => ui.go('fees')}><span class="k">Fees to pay</span><b class="num">{rupees(owed)}</b></button>
+  {:else if store}<button onclick={() => ui.go('marks')}><span class="k">Results out</span><b class="num">{all.filter(r => r.done).length} of {all.length}</b></button>{/if}
 </div>
 {#if !store || !store.updatedAt}
   <Help />

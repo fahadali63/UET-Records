@@ -11,5 +11,5 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true
   },
-  "include": ["src", "extension/src", "tests", "vite.config.ts"]
+  "include": ["src", "extension/src", "api", "tests", "vite.config.ts"]
 }

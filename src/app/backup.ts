@@ -2,6 +2,7 @@
 import { ask } from './ask.svelte';
 import { cleanSettings, isMineData, isOthers, isPlans, isProfile, isRecords } from '../core/validate';
 import { sameRoll } from '../core/records/person';
+import { eraseFinance } from './records/feeSync.svelte';
 import { importRecords, rec } from './records/state.svelte';
 
 const KEYS = { records: 'uet.records', mine: 'uet.mine', timetable: 'uet.timetable', settings: 'uet.settings', profile: 'uet.profile', others: 'uet.others' };
@@ -36,4 +37,4 @@ async function restore(b: any): Promise<string | null> {
   return null;
 }
 
-export function eraseAll() { for (const k of Object.values(KEYS)) localStorage.removeItem(k); location.reload(); }
+export function eraseAll() { for (const k of Object.values(KEYS)) localStorage.removeItem(k); eraseFinance(); location.reload(); }
