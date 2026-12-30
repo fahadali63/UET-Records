@@ -2,8 +2,8 @@ import { rec, allClasses, withScores } from './records/state.svelte';
 import { sortSemesters } from '../core/records/calc';
 import { keyOf, type CourseAttendance, type CourseMarks } from '../core/records/types';
 
-export type Page = 'overview' | 'marks' | 'attendance' | 'gpa' | 'timetable' | 'exams' | 'updates' | 'settings' | 'help';
-const PAGES: Page[] = ['overview', 'marks', 'attendance', 'gpa', 'timetable', 'exams', 'updates', 'settings', 'help'];
+export type Page = 'overview' | 'marks' | 'attendance' | 'gpa' | 'dmc' | 'timetable' | 'exams' | 'updates' | 'settings' | 'help';
+const PAGES: Page[] = ['overview', 'marks', 'attendance', 'gpa', 'dmc', 'timetable', 'exams', 'updates', 'settings', 'help'];
 
 export interface Course { code: string; title: string; section: string; semester: string; marks: CourseMarks; attendance?: CourseAttendance }
 

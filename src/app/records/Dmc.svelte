@@ -1,0 +1,147 @@
+<script lang="ts">
+  import { ui } from '../ui.svelte';
+  import { GRADE_POINTS, sortSemesters } from '../../core/records/calc';
+  import { creditsEarned, dmc } from '../../core/records/dmc';
+  import { departmentOf } from '../../core/records/person';
+  import { rec, setDetails } from './state.svelte';
+
+  const sems = $derived(rec.store ? sortSemesters(Object.values(rec.store.transcript)) : []);
+  const years = $derived(dmc(sems));
+  const current = $derived(ui.coursesOf(ui.semesters[0] ?? '').filter(c => !c.marks.finalGrade));
+  const cg = $derived(sems.at(-1)?.cgpa ?? null);
+  const provisional = $derived(years.some(y => y.semesters.some(s => s.rows.some(r => r.provisional))));
+  const f3 = (x: number | null) => (x === null ? '–' : x.toFixed(3));
+  const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const GUESS: Record<string, string> = { CRP: 'B.Sc. City and Regional Planning' };
+  const program = $derived(rec.profile?.program ?? GUESS[departmentOf(rec.rollNo)] ?? '');
+
+  let photo = $state(true), percent = $state(false), running = $state(false);
+  let room = $state(0);
+  const PAPER = 794; // A4 at 96 pixels to the inch
+
+  function print() {
+    const title = document.title;
+    document.title = `UET record ${rec.rollNo} (unofficial)`; // the name a browser gives the PDF
+    addEventListener('afterprint', () => { document.title = title; }, { once: true });
+    window.print();
+  }
+</script>
+
+{#if !sems.length}
+  <div class="card empty"><b>No results to print yet</b><p class="muted small">Sign in to the LMS with the extension installed, or open your backup in Settings.</p></div>
+{:else}
+  <section class="card tools">
+    <div class="fields">
+      <label>Program<input value={program} maxlength="60" placeholder="B.Sc. Civil Engineering" oninput={e => setDetails({ program: e.currentTarget.value })}></label>
+      <label>Father's name<input value={rec.profile?.father ?? ''} maxlength="60" placeholder="Leave empty to leave out" oninput={e => setDetails({ father: e.currentTarget.value })}></label>
+    </div>
+    <div class="opts">
+      {#if rec.profile?.photo}<label><input type="checkbox" bind:checked={photo}> Photo</label>{:else}<button class="btn" onclick={() => ui.go('settings')}>Add a photo</button>{/if}
+      <label><input type="checkbox" bind:checked={percent}> Percentages</label>
+      {#if current.length}<label><input type="checkbox" bind:checked={running}> {ui.semesters[0]} courses in progress</label>{/if}
+      <button class="btn primary" onclick={print}>Print or save as PDF</button>
+    </div>
+    <p class="muted small">This is your own copy and says so on the page. Where a signed DMC is asked for, get it from the examinations office.</p>
+  </section>
+
+  <div class="desk" bind:clientWidth={room}>
+    <article class="paper" style="zoom:{Math.min(1, (room || PAPER) / PAPER)}" aria-label="Preview of the printed record">
+      <header>
+        <div class="uni">
+          <p class="name">University of Engineering and Technology, Lahore</p>
+          <p class="kind">Academic record <span>Unofficial student copy</span></p>
+        </div>
+        {#if photo && rec.profile?.photo}<img src={rec.profile.photo} alt="">{/if}
+      </header>
+
+      <div class="id">
+        <dl>
+          <div><dt>Name</dt><dd>{rec.profile?.name}</dd></div>
+          <div><dt>Registration no.</dt><dd>{rec.rollNo}</dd></div>
+          {#if rec.profile?.father}<div><dt>Father's name</dt><dd>{rec.profile.father}</dd></div>{/if}
+          {#if program}<div><dt>Program</dt><dd>{program}</dd></div>{/if}
+          <div><dt>Session</dt><dd>{rec.rollNo.slice(0, 4)}</dd></div>
+        </dl>
+        <div class="sum"><div><b>{f3(cg)}</b><span>CGPA of 4.0</span></div><div><b>{creditsEarned(sems)}</b><span>credit hours earned</span></div></div>
+      </div>
+
+      {#snippet term(name: string, rows: { code: string; title: string; credits: number | null; grade: string; points: number | null; percent: number | null; provisional?: boolean }[], foot: string[][])}
+        <table class:pc={percent}>
+          <thead><tr><th colspan="2" class="t">{name}</th><th>CH</th>{#if percent}<th>%</th>{/if}<th>Grade</th><th>Points</th></tr></thead>
+          <tbody>{#each rows as r}<tr><td class="c">{r.code}</td><td class="t">{r.title}</td><td>{r.credits ?? '–'}</td>{#if percent}<td>{r.percent ?? '–'}</td>{/if}<td class="g">{r.grade}{r.provisional ? '*' : ''}</td><td>{r.points === null ? '–' : r.points.toFixed(1)}</td></tr>{/each}</tbody>
+          {#if foot.length}<tfoot><tr><td colspan={percent ? 6 : 5}><div>{#each foot as [k, v]}<span>{k} <b>{v}</b></span>{/each}</div></td></tr></tfoot>{/if}
+        </table>
+      {/snippet}
+
+      {#each years as y}
+        <section class="year">
+          {#each y.semesters as s}{@render term(s.name, s.rows, [['Semester CH', String(s.credits)], ['Total CH', String(s.earned)], ['GPA', f3(s.sgpa)], ['CGPA', f3(s.cgpa)]])}{/each}
+        </section>
+      {/each}
+      {#if running && current.length}
+        <section class="year">{@render term(`${ui.semesters[0]}, in progress`, current.map(c => ({ code: c.code, title: c.title, credits: c.marks.credits, grade: '–', points: null, percent: null })), [])}</section>
+      {/if}
+
+      <footer>
+        <p class="scale">{#each Object.entries(GRADE_POINTS) as [g, p]}<span><b>{g}</b> {p.toFixed(1)}</span>{/each}</p>
+        <p>CH: credit hours. Points: grade points × credit hours. GPA and CGPA are worked out from the grades.{provisional ? ' * Provisional result.' : ''}</p>
+        <p><b>Unofficial.</b> Made by the student on {today} from their own LMS records, with UET Records. Not issued, signed or verified by the university.</p>
+      </footer>
+    </article>
+  </div>
+{/if}
+
+<style>
+  .tools { display: grid; gap: 14px; padding: var(--pad); margin-bottom: 16px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px; }
+  .fields label { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--text-2); }
+  .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+  .opts label { display: inline-flex; align-items: center; gap: 8px; min-height: var(--hit); cursor: pointer; }
+  .opts input { width: 18px; height: 18px; min-height: 0; accent-color: var(--accent-mark); }
+  .opts .primary { margin-left: auto; }
+  .desk { display: grid; justify-content: center; }
+
+  /* The sheet has its own print scale and stays light in the dark theme, because it is printed as it looks. */
+  .paper { --ink: #12291f; --soft: #47514b; --line: #cdd2cb; box-sizing: border-box; width: 210mm; min-height: 297mm; display: flex; flex-direction: column; padding: 11mm 12mm 9mm; background: #fff; color: var(--ink); box-shadow: var(--shadow-card); font-size: 7.6pt; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8mm; padding-bottom: 4mm; border-bottom: 1.2pt solid var(--ink); }
+  .name { font-size: 16.5pt; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+  .kind { margin-top: 1mm; font-size: 10.5pt; font-weight: 500; color: var(--soft); }
+  .kind span { margin-left: 2mm; padding-left: 2.6mm; border-left: 0.8pt solid var(--soft); font-weight: 600; color: var(--ink); }
+  header img { flex: none; width: 19mm; height: 19mm; border-radius: 2.5mm; object-fit: cover; }
+  .id { display: flex; justify-content: space-between; gap: 8mm; padding: 4mm 0; }
+  dl { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2mm 6mm; margin: 0; }
+  dt { font-size: 7pt; color: var(--soft); }
+  dd { margin: 0; font-size: 9pt; font-weight: 600; }
+  .sum { display: flex; gap: 7mm; padding-left: 7mm; border-left: 0.6pt solid var(--line); }
+  .sum div { display: grid; align-content: center; }
+  .sum b { font-size: 20pt; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+  .sum span { color: var(--soft); white-space: nowrap; }
+
+  /* one row per academic year: the fall semester beside the spring one */
+  .year { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 7mm; align-items: start; padding-top: 2.4mm; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 1.6mm; break-inside: avoid; }
+  th, td { padding: 0.52mm 0; text-align: right; font-weight: 400; vertical-align: top; }
+  th { padding-bottom: 0.8mm; border-bottom: 0.8pt solid var(--ink); font-size: 6.8pt; color: var(--soft); vertical-align: bottom; }
+  th.t { font-size: 9pt; font-weight: 700; color: var(--ink); }
+  .t, .c { text-align: left; }
+  .c { width: 14.5mm; color: var(--soft); white-space: nowrap; }
+  td.t { padding-right: 2mm; }
+  th:not(.t), td:not(.t, .c) { width: 9mm; }
+  .pc th:not(.t), .pc td:not(.t, .c) { width: 8.4mm; }
+  .g { font-weight: 600; }
+  tbody tr + tr td { border-top: 0.4pt solid #e8ebe6; }
+  tfoot td { padding-top: 0.9mm; border-top: 0.8pt solid var(--ink); }
+  tfoot div { display: flex; justify-content: space-between; color: var(--soft); }
+  tfoot b { color: var(--ink); }
+  footer { margin-top: auto; padding-top: 2.4mm; display: grid; gap: 0.8mm; font-size: 6.8pt; color: var(--soft); break-inside: avoid; }
+  footer p:last-child, .scale { color: var(--ink); }
+  .scale { display: flex; justify-content: space-between; padding: 1.2mm 0; border-block: 0.6pt solid var(--line); }
+
+  @media (max-width: 640px) { .opts .primary { margin-left: 0; width: 100%; } }
+  @page dmc { size: A4; margin: 0; }
+  @media print {
+    .tools { display: none; }
+    .desk { display: block; }
+    .paper { page: dmc; zoom: 1 !important; min-height: 296.5mm; box-shadow: none; box-decoration-break: clone; -webkit-box-decoration-break: clone; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>

@@ -71,7 +71,7 @@ function accept(store: RecordsStore | null, chosen = false): boolean {
   if (me && !sameRoll(me.rollNo, roll)) {
     // Another student's records: kept under their number, and shown only when they were picked on purpose.
     const k = known(roll) ?? roll, had = people.others[k];
-    if (newer(($state.snapshot(had?.records) ?? null) as RecordsStore | null, store) === store) people.others[k] = { name: had?.name ?? '', photo: had?.photo, records: store };
+    if (newer(($state.snapshot(had?.records) ?? null) as RecordsStore | null, store) === store) people.others[k] = { ...had, name: had?.name ?? '', records: store };
     write(OTHERS, $state.snapshot(people.others));
     if (chosen) showStudent(k);
     return true;
@@ -96,21 +96,21 @@ const known = (rollNo: string) => Object.keys(people.others).find(k => sameRoll(
 /** Sets the name, and opens whatever this browser has for the number. */
 export function setProfile(name: string, rollNo: string) {
   const was = rec.rollNo, aside = known(rollNo), kept = aside ? { ...people.others[aside] } : null;
-  let photo = people.profile?.photo;
+  let { photo, program, father } = people.profile ?? {} as Partial<Profile>;
   if (was && sameRoll(was, rollNo)) rollNo = was;
   else if (was && !rec.store && !aside) onRename.forEach(f => f(was, rollNo)); // nothing from the LMS yet: a corrected number, not another student
   else {
-    if (was) people.others[was] = { name: people.profile?.name ?? '', records: $state.snapshot(rec.store) as RecordsStore | null, photo: people.profile?.photo };
-    photo = kept?.photo;
+    if (was) people.others[was] = { name: people.profile?.name ?? '', records: $state.snapshot(rec.store) as RecordsStore | null, photo, program, father };
+    ({ photo, program, father } = kept ?? {} as Partial<Profile>);
     rec.store = aside ? $state.snapshot(people.others[aside].records) as RecordsStore | null : null;
     rec.changes = [];
     if (aside) { rollNo = aside; delete people.others[aside]; }
   }
-  people.profile = { name: name.trim() || kept?.name || '', rollNo, photo };
+  people.profile = { name: name.trim() || kept?.name || '', rollNo, photo, program, father };
   keep();
   ask();
 }
-export function setPhoto(photo: string | undefined) { if (people.profile) { people.profile.photo = photo; keep(); } }
+export function setDetails(d: Partial<Omit<Profile, 'rollNo'>>) { if (people.profile) { Object.assign(people.profile, d); keep(); } }
 export const showStudent = (rollNo: string) => setProfile(people.others[rollNo]?.name ?? '', rollNo);
 
 export function connect() {

@@ -22,10 +22,11 @@ export const isRecords = (s: any): s is RecordsStore =>
   each(s.transcript, t => obj(t) && str(t.semester) && maybe(t.sgpa) && maybe(t.cgpa) && num(t.creditsEarned) &&
     all(t.courses, c => obj(c) && str(c.code) && str(c.title) && str(c.grade) && str(c.status) && maybe(c.credits) && maybe(c.percent)));
 
-export const isProfile = (p: any): p is Profile => obj(p) && str(p.name) && str(p.rollNo) && !!p.rollNo && (p.photo === undefined || isPhoto(p.photo));
+const extras = (x: Obj) => (x.photo === undefined || isPhoto(x.photo)) && [x.program, x.father].every(v => v === undefined || str(v));
+export const isProfile = (p: any): p is Profile => obj(p) && str(p.name) && str(p.rollNo) && !!p.rollNo && extras(p);
 /** Other students who use the same browser, by registration number. */
-export type Others = Record<string, { name: string; records: RecordsStore | null; photo?: string }>;
-export const isOthers = (o: any): o is Others => each(o, x => obj(x) && str(x.name) && (x.photo === undefined || isPhoto(x.photo)) && (x.records === null || isRecords(x.records)));
+export type Others = Record<string, { name: string; records: RecordsStore | null } & Omit<Profile, 'rollNo'>>;
+export const isOthers = (o: any): o is Others => each(o, x => obj(x) && str(x.name) && extras(x) && (x.records === null || isRecords(x.records)));
 
 export interface Mine { scores: Record<string, any[]>; classes: Record<string, any[]> }
 export const isMineData = (m: any): m is Mine => obj(m) && each(m.scores, l => all(l, assessment)) && each(m.classes, l => all(l, entry));

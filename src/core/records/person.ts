@@ -1,5 +1,5 @@
 /** Who is using the app: a name and a UET registration number such as 2023-CRP-01. */
-export interface Profile { name: string; rollNo: string; photo?: string }
+export interface Profile { name: string; rollNo: string; photo?: string; /** For the printed record. */ program?: string; father?: string }
 
 /** Only a small picture held in the data itself: never an address, which would be fetched when shown. */
 export const isPhoto = (s: unknown): s is string => typeof s === 'string' && s.length < 200_000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s);

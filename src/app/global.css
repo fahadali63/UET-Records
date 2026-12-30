@@ -255,6 +255,7 @@ input[type='range']::-moz-range-thumb { width: 28px; height: 28px; border-radius
 .segmented > button::after { content: ''; position: absolute; inset: -4px -1px; }
 .segmented > button:is([aria-pressed='true'], [aria-checked='true']) { background: var(--thumb); color: var(--text); font-weight: 600; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.04), 0 3px 8px -2px rgba(0, 0, 0, 0.14); }
 
+@media print { html, body { background: #fff; zoom: 1; min-height: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; } }
 
 /* ── Shared by the timetable, exam and import screens ──────────────────── */

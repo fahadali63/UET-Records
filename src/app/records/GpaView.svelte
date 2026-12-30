@@ -2,13 +2,14 @@
   import { ui } from '../ui.svelte';
   import { rec } from './state.svelte';
   import { ROUGH_SCALE, cgpa, gradeOf, gpa, marksSummary, sortSemesters } from '../../core/records/calc';
+  import { creditsEarned } from '../../core/records/dmc';
   import { signed } from './status';
 
   const sems = $derived(rec.store ? sortSemesters(Object.values(rec.store.transcript)) : []);
   const current = $derived(ui.coursesOf(ui.semesters[0] ?? '')); // always the newest semester
   const names = ROUGH_SCALE.map(([g]) => g);
   const nowCgpa = $derived(sems.at(-1)?.cgpa ?? cgpa(sems));
-  const earnedCredits = $derived(sems.reduce((t, s) => t + s.creditsEarned, 0));
+  const earnedCredits = $derived(creditsEarned(sems));
   const f2 = (x: number | null | undefined) => (x == null ? '–' : x.toFixed(2));
 
   /* ---- what-if ---- */
@@ -120,7 +121,7 @@
   </div>
 
   {#if sems.length}
-    <h2 class="sec">Transcript</h2>
+    <div class="sec"><h2>Transcript</h2><button class="btn" onclick={() => ui.go('dmc')}>Print DMC</button></div>
     <div class="sems">
       {#each [...sems].reverse() as s (s.semester)}
         <section class="card sem">
@@ -179,7 +180,7 @@
   .result .label { color: var(--text-2); }
   .result b { font-size: var(--fs-xl); font-weight: 600; color: var(--accent-ink); }
 
-  .sec { margin: 24px 0 12px; font-size: var(--fs-md); }
+  .sec { display: flex; align-items: center; justify-content: space-between; margin: 24px 0 12px; }
   .sems { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
   .sem { padding: 6px 16px 10px; }
   .semh { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; padding: 10px 0; }

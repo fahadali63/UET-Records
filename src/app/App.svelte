@@ -16,6 +16,7 @@
   import MarksView from './records/MarksView.svelte';
   import AttendanceView from './records/AttendanceView.svelte';
   import GpaView from './records/GpaView.svelte';
+  import Dmc from './records/Dmc.svelte';
   import Updates from './records/Updates.svelte';
   import Settings from './records/Settings.svelte';
   import Help from './records/Help.svelte';
@@ -83,12 +84,12 @@
   ];
   const tabIndex = $derived(TABS.findIndex(t => t.id === ui.page));
   const TITLE: Record<Page, string> = {
-    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', timetable: 'Timetable',
+    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', dmc: 'Print DMC', timetable: 'Timetable',
     exams: 'Exams', updates: 'Updates', settings: 'Settings', help: 'Help & setup'
   };
   const SUB: Record<Page, string> = {
     overview: '', marks: 'Results, assessment weights and what you need',
-    attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator',
+    attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator', dmc: 'An unofficial copy of your results, to print or save as a PDF',
     timetable: 'Your week, with clashes and free time', exams: 'Your papers by date, with clashes',
     updates: 'Results posted or changed on the LMS', settings: 'Your details, theme, attendance limit and backup', help: 'Install the extension and sync your records'
   };
@@ -182,6 +183,7 @@
       {:else if ui.page === 'marks'}<MarksView />
       {:else if ui.page === 'attendance'}<AttendanceView />
       {:else if ui.page === 'gpa'}<GpaView />
+      {:else if ui.page === 'dmc'}<Dmc />
       {:else if ui.page === 'updates'}<Updates />
       {:else if ui.page === 'settings'}<Settings />
       {:else if ui.page === 'help'}<Help />
@@ -307,4 +309,6 @@
     .pill { position: absolute; top: 0; left: 0; z-index: 0; border-radius: 999px; opacity: 0; background: var(--ink); box-shadow: var(--shadow); }
     .badge-dot { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--alert-bg); color: var(--on-alert); font-size: var(--fs-xs); font-weight: 600; display: grid; place-items: center; }
   }
+
+  @media print { .side, .bar, .tabs, .intro, .full { display: none !important; } .app, .main { display: block; padding: 0; min-height: 0; } }
 </style>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ask } from '../ask.svelte';
   import { ROUGH_SCALE } from '../../core/records/calc';
-  import { rec, settings, saveSettings, setProfile, setPhoto, showStudent, forget } from './state.svelte';
+  import { rec, settings, saveSettings, setProfile, setDetails, showStudent, forget } from './state.svelte';
   import Avatar from '../Avatar.svelte';
   import { makeAvatar } from '../avatar';
   import { readRoll } from '../../core/records/person';
@@ -22,7 +22,7 @@
   async function photo(e: Event) {
     const el = e.target as HTMLInputElement, f = el.files?.[0];
     el.value = ''; said = wrong = '';
-    if (f) try { setPhoto(await makeAvatar(f)); said = 'Photo saved.'; } catch { wrong = 'This browser could not open that picture. Try a JPG or PNG.'; }
+    if (f) try { setDetails({ photo: await makeAvatar(f) }); said = 'Photo saved.'; } catch { wrong = 'This browser could not open that picture. Try a JPG or PNG.'; }
   }
   function show(r: string) { showStudent(r); name = rec.profile?.name ?? ''; roll = rec.rollNo; said = `Showing the records of ${r}.`; }
   async function restore(e: Event) { const el = e.target as HTMLInputElement, f = el.files?.[0]; el.value = ''; if (f) msg = (await openFile(f)) ?? ''; }
@@ -46,7 +46,7 @@
     <div class="row photo">
       <div class="face"><span class="avatar" aria-hidden="true"><Avatar /></span><div><b>Photo</b><p class="muted small">Shown instead of your initials. It stays on this device and in your backups.</p></div></div>
       <div class="choices"><label class="btn">{rec.profile?.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" onchange={photo}></label>
-        {#if rec.profile?.photo}<button class="btn" onclick={() => { setPhoto(undefined); said = 'Photo removed.'; }}>Remove photo</button>{/if}</div>
+        {#if rec.profile?.photo}<button class="btn" onclick={() => { setDetails({ photo: undefined }); said = 'Photo removed.'; }}>Remove photo</button>{/if}</div>
     </div>
     {#each Object.entries(rec.others) as [r, o] (r)}
       <div class="row"><div><b>{o.name || r}</b><p class="muted small">{o.name ? r + '. ' : ''}{o.records ? 'Also saved on this device.' : 'No LMS records yet.'}</p></div><button class="btn" onclick={() => show(r)}>Show</button></div>
