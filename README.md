@@ -15,7 +15,7 @@ This is a student project. It is not an official UET service.
 | **Marks** | Results and assessment weights, your own scores, and what you need on the rest for a target grade |
 | **Attendance** | How many more classes you can miss at UET's 75% minimum; log the classes teachers don't post |
 | **GPA** | SGPA and CGPA by semester, transcript, and a what-if calculator |
-| **Print DMC** | Your results on an A4 page, to print or save as a PDF, with a space for the department to sign and stamp. It says it needs that verification |
+| **Print DMC** | Your results on a single A4 page, to print or save as a PDF, with a space for the department to sign and stamp. It says it needs that verification |
 | **Timetable** | Your week with clashes and free time; saves as an image to share or a phone wallpaper |
 | **Exams** | Your papers by date, with a countdown and clashes |
 

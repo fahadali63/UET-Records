@@ -20,6 +20,20 @@
   let room = $state(0);
   const PAPER = 794; // A4 at 96 pixels to the inch
 
+  /* Always one page: when there is more than fits, everything on it gets smaller together until it does. */
+  let paper = $state<HTMLElement>(), sheet = $state<HTMLElement>(), fontsIn = $state(false);
+  document.fonts.ready.then(() => (fontsIn = true));
+  $effect(() => {
+    void [years, running && current, percent, photo && rec.profile?.photo, program, rec.profile?.name, rec.profile?.father, fontsIn, room];
+    if (!paper || !sheet) return;
+    const css = getComputedStyle(paper), box = paper.getBoundingClientRect(), k = box.height / paper.offsetHeight;
+    const end = box.bottom - parseFloat(css.paddingBottom) * k;
+    for (let z = 1; z > 0.5; z -= 0.02) {
+      sheet.style.zoom = String(z);
+      if (sheet.getBoundingClientRect().bottom <= end + 0.5) break;
+    }
+  });
+
   function print() {
     const title = document.title;
     document.title = `DMC ${rec.rollNo}`; // the name a browser gives the PDF
@@ -46,7 +60,8 @@
   </section>
 
   <div class="desk" bind:clientWidth={room}>
-    <article class="paper" style="zoom:{Math.min(1, (room || PAPER) / PAPER)}" aria-label="Preview of the printed record">
+    <article class="paper" bind:this={paper} style="zoom:{Math.min(1, (room || PAPER) / PAPER)}" aria-label="Preview of the printed record">
+    <div class="sheet" bind:this={sheet}>
       <header>
         <img class="crest" src={crest} alt="">
         <div class="uni">
@@ -99,6 +114,7 @@
         <p class="needs">This DMC needs verification by the department.</p>
       </footer>
       </div>
+    </div>
     </article>
   </div>
 {/if}
@@ -114,7 +130,8 @@
   .desk { display: grid; justify-content: center; }
 
   /* The sheet has its own print scale and stays light in the dark theme, because it is printed as it looks. */
-  .paper { --ink: #0f0765; --gold: #ae8600; --text: #1b1a2e; --soft: #53526a; --line: #d3d1e0; box-sizing: border-box; width: 210mm; min-height: 297mm; display: flex; flex-direction: column; padding: 9mm 11mm 7mm; background: #fff; color: var(--text); box-shadow: var(--shadow-card); font-size: 7.4pt; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .paper { --ink: #0f0765; --gold: #ae8600; --text: #1b1a2e; --soft: #53526a; --line: #d3d1e0; box-sizing: border-box; width: 210mm; height: 296.5mm; overflow: hidden; display: flex; flex-direction: column; padding: 9mm 11mm 7mm; background: #fff; color: var(--text); box-shadow: var(--shadow-card); font-size: 7.4pt; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .sheet { flex: 1 0 auto; display: flex; flex-direction: column; }
   header { display: flex; align-items: center; gap: 5mm; padding-bottom: 3mm; border-bottom: 1.6pt solid var(--ink); box-shadow: 0 0.9mm 0 -0.3mm #fff, 0 1.3mm 0 -0.3mm var(--gold); }
   .uni { flex: 1; }
   .name { font-size: 15.5pt; font-weight: 700; white-space: nowrap; letter-spacing: -0.02em; line-height: 1.2; color: var(--ink); }
@@ -164,6 +181,6 @@
   @media print {
     .tools { display: none; }
     .desk { display: block; }
-    .paper { page: dmc; zoom: 1 !important; min-height: 296.5mm; box-shadow: none; box-decoration-break: clone; -webkit-box-decoration-break: clone; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .paper { page: dmc; zoom: 1 !important; break-inside: avoid; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
 </style>
