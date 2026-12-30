@@ -484,6 +484,10 @@
   /* the figures behind the big number: a recessed foot across the panel, so the chart and the number are read first */
   .base { margin: 2px calc(var(--pad) * -1) calc(var(--pad) * -1); padding: 14px var(--pad) var(--pad); border-top: 1px solid var(--border); border-radius: 0 0 calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px); background: var(--surface-2); }
   .base .cells + .next { margin-top: 12px; }
+  /* with no chart or number above it, the foot still sits at the bottom of the panel */
+  .panel > :not(.big) + .base { margin-top: auto; }
+  .base > .next:first-child { border-top: 0; }
+  .base > .next:first-child button { padding-top: 0; min-height: 44px; }
   .panel .cells > div { padding-inline: 10px; }
   .panel .cells > div:first-child { padding-left: 0; }
   .panel .cells > div:last-child { padding-right: 0; }
