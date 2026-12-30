@@ -42,7 +42,7 @@
       {#if current.length}<label><input type="checkbox" bind:checked={running}> {ui.semesters[0]} courses in progress</label>{/if}
       <button class="btn primary" onclick={print}>Print or save as PDF</button>
     </div>
-    <p class="muted small">The page has a space for your department to sign and stamp. It is not valid until they do.</p>
+    <p class="muted small">The page has a space for your department to sign and stamp, and says that it needs their verification.</p>
   </section>
 
   <div class="desk" bind:clientWidth={room}>
@@ -87,7 +87,7 @@
       <div class="closing">
       <section class="verify" aria-label="For the department to fill in">
         <div class="lines">
-          <p class="vt">Verification by the department <span>Not valid until signed and stamped by the department</span></p>
+          <p class="vt">Verification by the department</p>
           <div><span>Name</span></div><div><span>Designation</span></div><div><span>Signature</span></div><div><span>Date</span></div>
         </div>
         <div class="stamp">Stamp</div>
@@ -96,6 +96,7 @@
       <footer>
         <p class="scale">{#each Object.entries(GRADE_POINTS) as [g, p]}<span><b>{g}</b> {p.toFixed(1)}</span>{/each}</p>
         <p>CH: credit hours. Points: grade points × credit hours. Results from the UET LMS as of {asOf}.{provisional ? ' * Provisional result.' : ''}</p>
+        <p class="needs">This DMC needs verification by the department.</p>
       </footer>
       </div>
     </article>
@@ -151,11 +152,11 @@
   .verify { display: grid; grid-template-columns: minmax(0, 1fr) 46mm; gap: 8mm; }
   .lines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8mm; align-content: space-between; }
   .vt { grid-column: 1 / -1; font-size: 9pt; font-weight: 700; color: var(--ink); }
-  .vt span { margin-left: 2mm; font-size: 7.4pt; font-weight: 500; color: var(--text); }
   .lines div { display: flex; align-items: end; height: 8.8mm; border-bottom: 0.6pt solid var(--ink); padding-bottom: 0.6mm; color: var(--soft); }
   .stamp { height: 23mm; display: grid; place-items: end center; padding-bottom: 1mm; border: 0.8pt dashed var(--soft); border-radius: 2mm; color: var(--soft); }
   footer { padding-top: 2mm; display: grid; gap: 0.8mm; font-size: 6.8pt; color: var(--soft); }
-  .scale { color: var(--ink); }
+  .needs { font-weight: 600; }
+  .needs, .scale { color: var(--ink); }
   .scale { display: flex; justify-content: space-between; padding: 1.2mm 0; border-block: 0.6pt solid var(--line); }
 
   @media (max-width: 640px) { .opts .primary { margin-left: 0; width: 100%; } }
