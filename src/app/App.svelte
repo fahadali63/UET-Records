@@ -89,7 +89,7 @@
   };
   const SUB: Record<Page, string> = {
     overview: '', marks: 'Results, assessment weights and what you need',
-    attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator', dmc: 'An unofficial copy of your results, to print or save as a PDF',
+    attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator', dmc: 'Your results on one page, for your department to sign and stamp',
     timetable: 'Your week, with clashes and free time', exams: 'Your papers by date, with clashes',
     updates: 'Results posted or changed on the LMS', settings: 'Your details, theme, attendance limit and backup', help: 'Install the extension and sync your records'
   };

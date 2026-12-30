@@ -1,4 +1,5 @@
 <script lang="ts">
+  import crest from '../../assets/uet-crest.png';
   import { ui } from '../ui.svelte';
   import { GRADE_POINTS, sortSemesters } from '../../core/records/calc';
   import { creditsEarned, dmc } from '../../core/records/dmc';
@@ -11,7 +12,7 @@
   const cg = $derived(sems.at(-1)?.cgpa ?? null);
   const provisional = $derived(years.some(y => y.semesters.some(s => s.rows.some(r => r.provisional))));
   const f3 = (x: number | null) => (x === null ? '–' : x.toFixed(3));
-  const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const asOf = $derived(new Date(rec.store?.updatedAt ?? Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }));
   const GUESS: Record<string, string> = { CRP: 'B.Sc. City and Regional Planning' };
   const program = $derived(rec.profile?.program ?? GUESS[departmentOf(rec.rollNo)] ?? '');
 
@@ -21,7 +22,7 @@
 
   function print() {
     const title = document.title;
-    document.title = `UET record ${rec.rollNo} (unofficial)`; // the name a browser gives the PDF
+    document.title = `DMC ${rec.rollNo}`; // the name a browser gives the PDF
     addEventListener('afterprint', () => { document.title = title; }, { once: true });
     window.print();
   }
@@ -41,26 +42,27 @@
       {#if current.length}<label><input type="checkbox" bind:checked={running}> {ui.semesters[0]} courses in progress</label>{/if}
       <button class="btn primary" onclick={print}>Print or save as PDF</button>
     </div>
-    <p class="muted small">This is your own copy and says so on the page. Where a signed DMC is asked for, get it from the examinations office.</p>
+    <p class="muted small">The page has a space for your department to sign and stamp. It is not valid until they do.</p>
   </section>
 
   <div class="desk" bind:clientWidth={room}>
     <article class="paper" style="zoom:{Math.min(1, (room || PAPER) / PAPER)}" aria-label="Preview of the printed record">
       <header>
+        <img class="crest" src={crest} alt="">
         <div class="uni">
           <p class="name">University of Engineering and Technology, Lahore</p>
-          <p class="kind">Academic record <span>Unofficial student copy</span></p>
+          <p class="kind">DMC</p>
         </div>
-        {#if photo && rec.profile?.photo}<img src={rec.profile.photo} alt="">{/if}
+        {#if photo && rec.profile?.photo}<img class="me" src={rec.profile.photo} alt="">{/if}
       </header>
 
       <div class="id">
         <dl>
           <div><dt>Name</dt><dd>{rec.profile?.name}</dd></div>
           <div><dt>Registration no.</dt><dd>{rec.rollNo}</dd></div>
-          {#if rec.profile?.father}<div><dt>Father's name</dt><dd>{rec.profile.father}</dd></div>{/if}
-          {#if program}<div><dt>Program</dt><dd>{program}</dd></div>{/if}
           <div><dt>Session</dt><dd>{rec.rollNo.slice(0, 4)}</dd></div>
+          {#if rec.profile?.father}<div><dt>Father's name</dt><dd>{rec.profile.father}</dd></div>{/if}
+          {#if program}<div class="wide"><dt>Program</dt><dd>{program}</dd></div>{/if}
         </dl>
         <div class="sum"><div><b>{f3(cg)}</b><span>CGPA of 4.0</span></div><div><b>{creditsEarned(sems)}</b><span>credit hours earned</span></div></div>
       </div>
@@ -82,11 +84,20 @@
         <section class="year">{@render term(`${ui.semesters[0]}, in progress`, current.map(c => ({ code: c.code, title: c.title, credits: c.marks.credits, grade: '–', points: null, percent: null })), [])}</section>
       {/if}
 
+      <div class="closing">
+      <section class="verify" aria-label="For the department to fill in">
+        <div class="lines">
+          <p class="vt">Verification by the department <span>Not valid until signed and stamped by the department</span></p>
+          <div><span>Name</span></div><div><span>Designation</span></div><div><span>Signature</span></div><div><span>Date</span></div>
+        </div>
+        <div class="stamp">Stamp</div>
+      </section>
+
       <footer>
         <p class="scale">{#each Object.entries(GRADE_POINTS) as [g, p]}<span><b>{g}</b> {p.toFixed(1)}</span>{/each}</p>
-        <p>CH: credit hours. Points: grade points × credit hours. GPA and CGPA are worked out from the grades.{provisional ? ' * Provisional result.' : ''}</p>
-        <p><b>Unofficial.</b> Made by the student on {today} from their own LMS records, with UET Records. Not issued, signed or verified by the university.</p>
+        <p>CH: credit hours. Points: grade points × credit hours. Results from the UET LMS as of {asOf}.{provisional ? ' * Provisional result.' : ''}</p>
       </footer>
+      </div>
     </article>
   </div>
 {/if}
@@ -102,39 +113,49 @@
   .desk { display: grid; justify-content: center; }
 
   /* The sheet has its own print scale and stays light in the dark theme, because it is printed as it looks. */
-  .paper { --ink: #12291f; --soft: #47514b; --line: #cdd2cb; box-sizing: border-box; width: 210mm; min-height: 297mm; display: flex; flex-direction: column; padding: 11mm 12mm 9mm; background: #fff; color: var(--ink); box-shadow: var(--shadow-card); font-size: 7.6pt; line-height: 1.3; font-variant-numeric: tabular-nums; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 8mm; padding-bottom: 4mm; border-bottom: 1.2pt solid var(--ink); }
-  .name { font-size: 16.5pt; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
-  .kind { margin-top: 1mm; font-size: 10.5pt; font-weight: 500; color: var(--soft); }
-  .kind span { margin-left: 2mm; padding-left: 2.6mm; border-left: 0.8pt solid var(--soft); font-weight: 600; color: var(--ink); }
-  header img { flex: none; width: 19mm; height: 19mm; border-radius: 2.5mm; object-fit: cover; }
-  .id { display: flex; justify-content: space-between; gap: 8mm; padding: 4mm 0; }
-  dl { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2mm 6mm; margin: 0; }
+  .paper { --ink: #0f0765; --gold: #ae8600; --text: #1b1a2e; --soft: #53526a; --line: #d3d1e0; box-sizing: border-box; width: 210mm; min-height: 297mm; display: flex; flex-direction: column; padding: 9mm 11mm 7mm; background: #fff; color: var(--text); box-shadow: var(--shadow-card); font-size: 7.4pt; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  header { display: flex; align-items: center; gap: 5mm; padding-bottom: 3mm; border-bottom: 1.6pt solid var(--ink); box-shadow: 0 0.9mm 0 -0.3mm #fff, 0 1.3mm 0 -0.3mm var(--gold); }
+  .uni { flex: 1; }
+  .name { font-size: 15.5pt; font-weight: 700; white-space: nowrap; letter-spacing: -0.02em; line-height: 1.2; color: var(--ink); }
+  .kind { font-size: 14pt; line-height: 1.3; color: var(--ink); font-weight: 600; letter-spacing: 0.02em; }
+  header img { flex: none; width: 21mm; height: 21mm; }
+  .me { border-radius: 2.5mm; object-fit: cover; }
+  .id { display: flex; justify-content: space-between; gap: 8mm; padding: 3.6mm 0 2mm; }
+  dl { flex: 1; display: grid; grid-template-columns: 1.4fr 1.1fr 0.5fr; gap: 1.6mm 5mm; margin: 0; }
+  .wide { grid-column: span 2; }
   dt { font-size: 7pt; color: var(--soft); }
   dd { margin: 0; font-size: 9pt; font-weight: 600; }
   .sum { display: flex; gap: 7mm; padding-left: 7mm; border-left: 0.6pt solid var(--line); }
   .sum div { display: grid; align-content: center; }
-  .sum b { font-size: 20pt; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+  .sum b { font-size: 20pt; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; color: var(--ink); }
   .sum span { color: var(--soft); white-space: nowrap; }
 
   /* one row per academic year: the fall semester beside the spring one */
-  .year { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 7mm; align-items: start; padding-top: 2.4mm; break-inside: avoid; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 1.6mm; break-inside: avoid; }
-  th, td { padding: 0.52mm 0; text-align: right; font-weight: 400; vertical-align: top; }
+  .year { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 6mm; align-items: start; padding-top: 1mm; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 1.4mm; break-inside: avoid; }
+  th, td { padding: 0.36mm 0; text-align: right; font-weight: 400; vertical-align: top; }
   th { padding-bottom: 0.8mm; border-bottom: 0.8pt solid var(--ink); font-size: 6.8pt; color: var(--soft); vertical-align: bottom; }
   th.t { font-size: 9pt; font-weight: 700; color: var(--ink); }
   .t, .c { text-align: left; }
-  .c { width: 14.5mm; color: var(--soft); white-space: nowrap; }
-  td.t { padding-right: 2mm; }
-  th:not(.t), td:not(.t, .c) { width: 9mm; }
-  .pc th:not(.t), .pc td:not(.t, .c) { width: 8.4mm; }
+  .c { width: 13.5mm; color: var(--soft); white-space: nowrap; }
+  td.t { padding-right: 1mm; }
+  th:not(.t), td:not(.t, .c) { width: 8.6mm; }
+  th:nth-child(2) { width: 5mm; }
   .g { font-weight: 600; }
-  tbody tr + tr td { border-top: 0.4pt solid #e8ebe6; }
-  tfoot td { padding-top: 0.9mm; border-top: 0.8pt solid var(--ink); }
+  tbody tr + tr td { border-top: 0.4pt solid #e9e8f0; }
+  tfoot td { padding-top: 0.9mm; border-top: 0.8pt solid var(--gold); }
   tfoot div { display: flex; justify-content: space-between; color: var(--soft); }
   tfoot b { color: var(--ink); }
-  footer { margin-top: auto; padding-top: 2.4mm; display: grid; gap: 0.8mm; font-size: 6.8pt; color: var(--soft); break-inside: avoid; }
-  footer p:last-child, .scale { color: var(--ink); }
+  /* left blank on purpose: the department fills this in by hand */
+  .closing { margin-top: auto; padding-top: 2mm; break-inside: avoid; }
+  .verify { display: grid; grid-template-columns: minmax(0, 1fr) 46mm; gap: 8mm; }
+  .lines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8mm; align-content: space-between; }
+  .vt { grid-column: 1 / -1; font-size: 9pt; font-weight: 700; color: var(--ink); }
+  .vt span { margin-left: 2mm; font-size: 7.4pt; font-weight: 500; color: var(--text); }
+  .lines div { display: flex; align-items: end; height: 8.8mm; border-bottom: 0.6pt solid var(--ink); padding-bottom: 0.6mm; color: var(--soft); }
+  .stamp { height: 23mm; display: grid; place-items: end center; padding-bottom: 1mm; border: 0.8pt dashed var(--soft); border-radius: 2mm; color: var(--soft); }
+  footer { padding-top: 2mm; display: grid; gap: 0.8mm; font-size: 6.8pt; color: var(--soft); }
+  .scale { color: var(--ink); }
   .scale { display: flex; justify-content: space-between; padding: 1.2mm 0; border-block: 0.6pt solid var(--line); }
 
   @media (max-width: 640px) { .opts .primary { margin-left: 0; width: 100%; } }
