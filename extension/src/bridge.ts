@@ -11,6 +11,7 @@ const sendRecords = () => chrome.runtime.sendMessage({ type: 'getRecords' }, (r:
 window.addEventListener('message', (e: MessageEvent<AppToExt>) => {
   if (e.source !== window || e.origin !== location.origin || e.data?.source !== APP) return;
   if (e.data.type === 'records:get') sendRecords();
+  if (e.data.type === 'exams:set') chrome.runtime.sendMessage({ type: 'exams', items: e.data.items });
   if (e.data.type === 'records:ack') chrome.runtime.sendMessage({ type: 'ackChanges' });
 });
 chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.records) sendRecords(); });

@@ -56,6 +56,8 @@ li small { display: block; font-size: 12px; font-weight: 400; color: var(--text-
 li .late { color: var(--bad); font-weight: 600; } li .soon { color: var(--warn); font-weight: 600; }
 
 footer { padding: 12px 20px 14px; color: var(--text-2); font-size: 12px; }
+.tell { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 8px; color: var(--text); cursor: pointer; }
+.tell input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: #5a8a00; }
 .links { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .link { min-height: 28px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-2); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .link:hover { background: none; color: var(--text); }

@@ -11,13 +11,14 @@ This is a student project. It is not an official UET service.
 
 | Page | |
 |---|---|
-| **Overview** | Next class, next exam and CGPA, then a carousel of your courses: the one in focus shows its marks, attendance and what needs attention |
+| **Overview** | The next 4 weeks on a ruler, a carousel of your courses with what each grade would do to your CGPA, results by semester, and your degree as one dot per credit hour |
 | **Marks** | Results and assessment weights, your own scores, and what you need on the rest for a target grade |
 | **Attendance** | How many more classes you can miss at UET's 75% minimum; log the classes teachers don't post |
-| **GPA** | SGPA and CGPA by semester, transcript, and a what-if calculator |
+| **GPA** | SGPA and CGPA by semester, transcript, a what-if calculator, and the average you need to finish at a CGPA you choose |
 | **Print DMC** | Your results on a single A4 page, to print or save as a PDF, with a space for the department to sign and stamp. It says it needs that verification |
 | **Fees** | Your challans, what is still to pay and by when, with dues summary, scholarships and student profile |
 | **Surveys** | Which course surveys are open, and which you have filled in |
+| **Requests** | What you filed under Student Services on the LMS, and where it stands |
 | **Timetable** | Your week with clashes and free time; saves as an image to share or a phone wallpaper |
 | **Exams** | Your papers by date, with a countdown and clashes |
 
@@ -65,7 +66,17 @@ app has a template to download.
 
 You check the list before anything is added. Rows that can't be read are listed, not guessed. Importing a newer file shows what changed. A classmate can import the file you get from **CSV**.
 
+## Reminders
+
+- **Add to calendar** on the Overview saves your exams, fee deadlines, surveys and classes as one `.ics` file with alerts.
+  Any calendar app opens it, and your phone then reminds you with this app closed.
+- **The extension** notifies you 3 days before, 1 day before and on the day, and when something new is saved from the LMS.
+  Turn it off in its popup.
+
 ## Good to know
+
+- The credit hours in a degree are built in for City and Regional Planning only, from the department's published schemes
+  (140 for sessions 2021 to 2024, 144 from 2025). Everyone else enters theirs once on the GPA page.
 
 - SGPA and CGPA are worked out from your grades using UET's grade points. They are not official.
 - UET grades relative to the class, so the percentage behind each target grade is only a rough guide.

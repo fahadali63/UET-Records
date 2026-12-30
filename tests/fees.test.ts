@@ -23,9 +23,10 @@ const MODELS: Record<string, { fields: any; rows: any[] }> = {
   'obe.core.student': { fields: { roll_no: { type: 'char', string: 'Roll No' }, father_name: { type: 'char', string: 'Father Name' }, mobile: { type: 'char', string: 'Mobile' } }, rows: [{ id: 7, roll_no: '2099-XYZ-01', father_name: 'Test Parent' }] },
   'course.survey': { fields: { register_id: { type: 'many2one', relation: 'obe.core.register', string: 'Registration' }, subject: { type: 'char', string: 'Subject' }, state: { type: 'selection', string: 'State', selection: [['o', 'Open'], ['s', 'Submitted']] }, end_date: { type: 'date', string: 'End Date' } },
     rows: [{ id: 1, register_id: [70, 'x'], subject: 'XYZ-101 Test Course', state: 's', end_date: '2027-01-05' }, { id: 2, register_id: [71, 'x'], subject: 'XYZ-102L Another Course', state: 'o', end_date: '2027-01-05' }, { id: 3, register_id: [99, 'x'], subject: 'XYZ-999 Not mine', state: 'o', end_date: false }] },
+  'no.owner.b': { fields: { name: { type: 'char', string: 'Name' } }, rows: [{ id: 1, name: 'whose?' }] },
   'no.owner': { fields: { name: { type: 'char', string: 'Name' } }, rows: [{ id: 1, name: 'whose?' }] }
 };
-const MENUS = [['Dues Management', ''], ['Student Profile', 'obe.core.student'], ['Fee Challans', 'fee.challan'], ['COVID19 vaccination c...', 'no.owner'], ['Apply Scholarship', 'no.owner'], ['Surveys For Subjects', 'course.survey'], ['Student Request', 'no.owner'], ['Feedback', 'no.owner']];
+const MENUS = [['Dues Management', ''], ['Student Profile', 'obe.core.student'], ['Fee Challans', 'fee.challan'], ['COVID19 vaccination c...', 'no.owner'], ['Apply Scholarship', 'no.owner'], ['Surveys For Subjects', 'course.survey'], ['Student Request', 'no.owner.b'], ['Feedback', 'no.owner']];
 const asked: any[] = [];
 const rpc: Rpc = async (path, p: any) => {
   asked.push([path, p]);
@@ -35,11 +36,11 @@ const rpc: Rpc = async (path, p: any) => {
 };
 
 describe('the LMS pages', () => {
-  it('reads the wanted menus only: no COVID-19, requests or feedback', async () => {
+  it('reads the wanted menus only: no COVID-19 or feedback', async () => {
     const { sheets, shape } = await readPages(rpc, OWN);
-    expect(shape.menus).toEqual(['Student Profile', 'Fee Challans', 'Apply Scholarship', 'Surveys For Subjects']);
+    expect(shape.menus).toEqual(['Student Profile', 'Fee Challans', 'Apply Scholarship', 'Surveys For Subjects', 'Student Request']);
     expect(Object.keys(sheets).sort()).toEqual(['challans', 'profile', 'surveys']);
-    expect(shape.notes).toEqual(['Fee Challans: 1 rows of other students were dropped', 'Apply Scholarship: the LMS does not say whose rows they are, so none were kept', 'Surveys For Subjects: 1 rows of other students were dropped']);
+    expect(shape.notes).toEqual(['Fee Challans: 1 rows of other students were dropped', 'Apply Scholarship: the LMS does not say whose rows they are, so none were kept', 'Surveys For Subjects: 1 rows of other students were dropped', 'Student Request: the LMS does not say whose rows they are, so none were kept']);
   });
   it('uses the menus on the page when it has them, without asking for the list', async () => {
     asked.length = 0;

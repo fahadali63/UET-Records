@@ -2,6 +2,7 @@
   import { ui } from '../ui.svelte';
   import { rec } from './state.svelte';
   import { ROUGH_SCALE, cgpa, gradeOf, gpa, marksSummary, sortSemesters } from '../../core/records/calc';
+  import Degree from './Degree.svelte';
   import { creditsEarned } from '../../core/records/dmc';
   import { signed } from './status';
 
@@ -121,6 +122,7 @@
   </div>
 
   {#if sems.length}
+    <Degree full />
     <div class="sec"><h2>Transcript</h2><button class="btn" onclick={() => ui.go('dmc')}>Print DMC</button></div>
     <div class="sems">
       {#each [...sems].reverse() as s (s.semester)}

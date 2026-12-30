@@ -3,11 +3,12 @@
   import Avatar from './Avatar.svelte';
   import Welcome from './Welcome.svelte';
   import { currentSemester } from '../core/timetable/pdf';
+  import { dues } from '../core/calendar';
   import { departmentOf } from '../core/records/person';
   import Icon, { type IconName } from './Icon.svelte';
   import Confirm from './Confirm.svelte';
   import { ui, type Page } from './ui.svelte';
-  import { rec, connect } from './records/state.svelte';
+  import { rec, connect, tellExams } from './records/state.svelte';
   import { tt } from './timetable/state.svelte';
   import { liquid } from './liquid.svelte';
   import { dark, setLook } from './look.svelte';
@@ -18,6 +19,7 @@
   import GpaView from './records/GpaView.svelte';
   import Fees from './records/Fees.svelte';
   import { autoCheck } from './records/feeSync.svelte';
+  import Requests from './records/Requests.svelte';
   import Surveys from './records/Surveys.svelte';
   import Dmc from './records/Dmc.svelte';
   import Updates from './records/Updates.svelte';
@@ -54,6 +56,7 @@
   const unseen = $derived(rec.changes.length);
   $effect(() => tt.adopt());
   $effect(() => { if (rec.profile) autoCheck(); });
+  $effect(() => { if (rec.profile && rec.extension) tellExams(dues($state.snapshot(tt.exams), [], [])); });
   onMount(() => {
     connect();
     const key = (e: KeyboardEvent) => {
@@ -74,7 +77,8 @@
       { id: 'attendance', label: 'Attendance', icon: 'calendar' },
       { id: 'gpa', label: 'GPA', icon: 'gpa' },
       { id: 'fees', label: 'Fees', icon: 'fees' },
-      { id: 'surveys', label: 'Surveys', icon: 'surveys' }
+      { id: 'surveys', label: 'Surveys', icon: 'surveys' },
+      { id: 'requests', label: 'Requests', icon: 'requests' }
     ] },
     { title: 'Schedule', items: [
       { id: 'timetable', label: 'Timetable', icon: 'timetable' },
@@ -86,19 +90,19 @@
     { id: 'attendance', label: 'Attendance', icon: 'calendar' }, { id: 'timetable', label: 'Timetable', icon: 'timetable' }
   ];
   const MORE: Item[] = [
-    { id: 'gpa', label: 'GPA', icon: 'gpa' }, { id: 'fees', label: 'Fees', icon: 'fees' }, { id: 'surveys', label: 'Surveys', icon: 'surveys' }, { id: 'exams', label: 'Exams', icon: 'sheet' },
+    { id: 'gpa', label: 'GPA', icon: 'gpa' }, { id: 'fees', label: 'Fees', icon: 'fees' }, { id: 'surveys', label: 'Surveys', icon: 'surveys' }, { id: 'requests', label: 'Requests', icon: 'requests' }, { id: 'exams', label: 'Exams', icon: 'sheet' },
     { id: 'updates', label: 'Updates', icon: 'bell' }, { id: 'settings', label: 'Settings', icon: 'settings' }, { id: 'help', label: 'Help & setup', icon: 'help' }
   ];
   const tabIndex = $derived(TABS.findIndex(t => t.id === ui.page));
   const TITLE: Record<Page, string> = {
-    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', dmc: 'Print DMC', fees: 'Fees and dues', surveys: 'Course surveys', timetable: 'Timetable',
+    overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', dmc: 'Print DMC', fees: 'Fees and dues', surveys: 'Course surveys', requests: 'Student requests', timetable: 'Timetable',
     exams: 'Exams', updates: 'Updates', settings: 'Settings', help: 'Help & setup'
   };
   const SUB: Record<Page, string> = {
     overview: '', marks: 'Results, assessment weights and what you need',
-    attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator', dmc: 'Your results on one page, for your department to sign and stamp', fees: 'What you have paid, and what is still to pay', surveys: 'Which ones are open, and which you have filled in',
+    attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator', dmc: 'Your results on one page, for your department to sign and stamp', fees: 'What you have paid, and what is still to pay', surveys: 'Which ones are open, and which you have filled in', requests: 'What you asked for on the LMS, and where it stands',
     timetable: 'Your week, with clashes and free time', exams: 'Your papers by date, with clashes',
-    updates: 'New results, and new or paid challans', settings: 'Your details, theme, attendance limit and backup', help: 'Install the extension and sync your records'
+    updates: 'What is coming up, and what is new', settings: 'Your details, theme, attendance limit and backup', help: 'Install the extension and sync your records'
   };
   /* the selected nav item and tab, for the gliding highlight */
   let side = $state<HTMLElement>(), tabs = $state<HTMLElement>();
@@ -194,6 +198,7 @@
       {:else if ui.page === 'dmc'}<Dmc />
       {:else if ui.page === 'fees'}<Fees />
       {:else if ui.page === 'surveys'}<Surveys />
+      {:else if ui.page === 'requests'}<Requests />
       {:else if ui.page === 'updates'}<Updates />
       {:else if ui.page === 'settings'}<Settings />
       {:else if ui.page === 'help'}<Help />
@@ -240,7 +245,7 @@
   /* fills the window: sidebar plus a fluid main column */
   .app { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 28px; padding: 16px var(--gutter) 0;
     /* side margins: 24px at 1280, wider as the window grows */
-    --gutter: clamp(20px, calc((100vw / var(--zoom, 1) - 1280px) * 0.15 + 24px), 64px); min-height: calc(100vh / var(--zoom, 1)); }
+    --gutter: clamp(20px, calc((100vw / var(--zoom, 1) - 1280px) * 0.15 + 24px), 64px); max-width: 1640px; margin-inline: auto; min-height: calc(100vh / var(--zoom, 1)); }
 
   /* ── sidebar ── */
   .side { position: sticky; top: 16px; align-self: start; height: calc(100dvh / var(--zoom, 1) - 32px); display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-card); }

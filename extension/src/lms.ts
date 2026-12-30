@@ -64,8 +64,8 @@ async function extras(store: RecordsStore, ids: NonNullable<Awaited<ReturnType<t
   const { sheets, shape } = await readPages(rpc, { 'obe.core.student': [ids.student], 'res.users': [ids.uid], 'obe.core.register': ids.registers }, menusHere());
   const own = (k: string) => !/\b(student|roll)\b/i.test(k);
   if (sheets.surveys) store.surveys = surveysFrom(sheets.surveys, today);
-  const list = (page: 'summary' | 'scholarships') => sheets[page]?.flatMap(s => s.rows.map(r => pairs(r, s.fields).filter(([k]) => own(k)))).filter(r => r.length);
-  const dues = { profile: sheets.profile?.flatMap(s => s.rows.slice(0, 1).flatMap(r => pairs(r, s.fields, [], 24))), summary: list('summary'), scholarships: list('scholarships') };
+  const list = (page: 'summary' | 'scholarships' | 'requests') => sheets[page]?.flatMap(s => s.rows.map(r => pairs(r, s.fields).filter(([k]) => own(k)))).filter(r => r.length);
+  const dues = { profile: sheets.profile?.flatMap(s => s.rows.slice(0, 1).flatMap(r => pairs(r, s.fields, [], 24))), summary: list('summary'), scholarships: list('scholarships'), requests: list('requests') };
   store.dues = Object.fromEntries(Object.entries(dues).filter(([, v]) => v)) as RecordsStore['dues'];
   const lms = sheets.challans ? await challansFrom(rpc, sheets.challans) : null;
   step(STEPS[4]);

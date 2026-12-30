@@ -20,7 +20,7 @@ const pair = (m: any) => Array.isArray(m) && m.length === 2 && m.every(str);
 export const isFee = (f: any): f is FeeItem => obj(f) && [f.key, f.title, f.no, f.semester, f.dueDate, f.paidDate, f.status].every(str) && [f.amount, f.paid, f.due].every(maybe) &&
   all(f.parts, p => obj(p) && str(p.title) && maybe(p.amount)) && all(f.more, pair) && (f.link === undefined || isChallanLink(f.link));
 const survey = (s: any) => obj(s) && [s.key, s.subject, s.code, s.title, s.teacher, s.semester, s.state, s.status, s.until].every(str) && all(s.more, pair);
-const dues = (d: any) => obj(d) && (d.profile === undefined || all(d.profile, pair)) && [d.summary, d.scholarships].every(l => l === undefined || all(l, r => all(r, pair)));
+const dues = (d: any) => obj(d) && (d.profile === undefined || all(d.profile, pair)) && [d.summary, d.scholarships, d.requests].every(l => l === undefined || all(l, r => all(r, pair)));
 
 export const isRecords = (s: any): s is RecordsStore =>
   obj(s) && s.schema === 2 && obj(s.student) && str(s.student.rollNo) && str(s.updatedAt) && !isNaN(Date.parse(s.updatedAt)) && all(s.warnings, str) &&
@@ -30,7 +30,7 @@ export const isRecords = (s: any): s is RecordsStore =>
   each(s.transcript, t => obj(t) && str(t.semester) && maybe(t.sgpa) && maybe(t.cgpa) && num(t.creditsEarned) &&
     all(t.courses, c => obj(c) && str(c.code) && str(c.title) && str(c.grade) && str(c.status) && maybe(c.credits) && maybe(c.percent)));
 
-const extras = (x: Obj) => (x.photo === undefined || isPhoto(x.photo)) && [x.program, x.father].every(v => v === undefined || str(v));
+const extras = (x: Obj) => (x.photo === undefined || isPhoto(x.photo)) && [x.program, x.father].every(v => v === undefined || str(v)) && [x.aim, x.hours].every(v => v === undefined || num(v));
 export const isProfile = (p: any): p is Profile => obj(p) && str(p.name) && str(p.rollNo) && !!p.rollNo && extras(p);
 /** Other students who use the same browser, by registration number. */
 export type Others = Record<string, { name: string; records: RecordsStore | null } & Omit<Profile, 'rollNo'>>;

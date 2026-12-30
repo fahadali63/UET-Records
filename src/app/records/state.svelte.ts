@@ -109,17 +109,18 @@ const known = (rollNo: string) => Object.keys(people.others).find(k => sameRoll(
 /** Sets the name, and opens whatever this browser has for the number. */
 export function setProfile(name: string, rollNo: string) {
   const was = rec.rollNo, aside = known(rollNo), kept = aside ? { ...people.others[aside] } : null;
-  let { photo, program, father } = people.profile ?? {} as Partial<Profile>;
+  let { name: _n, rollNo: _r, ...more } = people.profile ?? {} as Partial<Profile>; // photo, program, target and the like go with the student
   if (was && sameRoll(was, rollNo)) rollNo = was;
   else if (was && !rec.store && !aside) onRename.forEach(f => f(was, rollNo)); // nothing from the LMS yet: a corrected number, not another student
   else {
-    if (was) people.others[was] = { name: people.profile?.name ?? '', records: $state.snapshot(rec.store) as RecordsStore | null, photo, program, father };
-    ({ photo, program, father } = kept ?? {} as Partial<Profile>);
+    if (was) people.others[was] = { name: people.profile?.name ?? '', records: $state.snapshot(rec.store) as RecordsStore | null, ...more };
+    const { name: _a, records: _b, ...theirs } = kept ?? {} as Partial<Others[string]>;
+    more = theirs;
     rec.store = aside ? $state.snapshot(people.others[aside].records) as RecordsStore | null : null;
     rec.changes = [];
     if (aside) { rollNo = aside; delete people.others[aside]; }
   }
-  people.profile = { name: name.trim() || kept?.name || '', rollNo, photo, program, father };
+  people.profile = { name: name.trim() || kept?.name || '', rollNo, ...more };
   keep();
   ask();
 }
@@ -135,6 +136,9 @@ export function connect() {
   ask(); // in case the bridge said hello before we listened
 }
 const ask = () => window.postMessage({ source: APP, type: 'records:get' }, location.origin);
+
+/** The extension reminds about exams too, so it is told when they change. */
+export const tellExams = (items: unknown[]) => { if (rec.extension) window.postMessage({ source: APP, type: 'exams:set', items }, location.origin); };
 
 export function ackChanges() {
   rec.changes = [];

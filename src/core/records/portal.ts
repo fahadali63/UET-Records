@@ -21,10 +21,11 @@ export const PAGES = {
   summary: /\bdues\s+summary\b/i,
   profile: /^student\s+profile$/i,
   scholarships: /\bscholarships?\b/i,
-  surveys: /\bsurveys?\b/i
+  surveys: /\bsurveys?\b/i,
+  requests: /^student\s+requests?$/i
 };
 export type PageName = keyof typeof PAGES;
-const WORDS = ['challan', 'fee', 'dues', 'student profile', 'scholarship', 'survey'], SKIP = /covid|vaccin/i;
+const WORDS = ['challan', 'fee', 'dues', 'student profile', 'scholarship', 'survey', 'student request'], SKIP = /covid|vaccin/i;
 
 export const HIDDEN = /^(id|display_name|__last_update|create_uid|create_date|write_uid|write_date|message_.*|website_.*|active|sequence|company_id|currency_id|color)$/;
 /** Identity, contact and bank details are never asked for: the app has no use for them. */

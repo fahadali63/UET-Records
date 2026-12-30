@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { attendanceLog, workOf } from '../src/core/records/calc';
-import { byTitle, isFor, likeness } from '../src/core/timetable/match';
+import { byTitle, isFor, likeness, mendTitle } from '../src/core/timetable/match';
 import { parsePdf } from '../src/core/timetable/pdf';
 import type { Page } from '../src/core/timetable/pdfPage';
 
@@ -46,6 +46,10 @@ describe('matching a title to an LMS course', () => {
     expect(likeness('Master Planning-II', 'Master Planning-I')).toBe(0);
     expect(byTitle('Environmental Planning and Management', [{ code: 'CRP-402', title: 'Project Planning and Management', section: '' }], false)).toBeNull();
     expect(byTitle('Project Planning and Management', [{ code: 'CRP-499', title: 'Project', section: '' }], false)).toBeNull();
+  });
+  it('puts a misread title right only when it is clearly one of the known ones', () => {
+    const known = [{ title: 'Building Construction Technology' }, { title: 'Transportation Planning' }];
+    expect(['Bullding Construction Technology (Pr)', 'Transportation Pig', 'Urban Design'].map(t => mendTitle(t, known))).toEqual(['Building Construction Technology (Pr)', 'Transportation Planning', 'Urban Design']);
   });
   it('tells a course from its lab', () => {
     expect([byTitle('Master Planning-I', known, false)?.code, byTitle('Master Planning-I', known, true)?.code]).toEqual(['CRP-401', 'CRP-401L']);

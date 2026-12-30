@@ -53,6 +53,14 @@ export function likeness(a: string, b: string): number {
   return score - (x.no === y.no ? 0 : 0.1);
 }
 
+/** A scan's spelling of a title, put right when it is clearly one of the known ones ("Bullding Construction Technology"). */
+export function mendTitle(title: string, known: { title: string }[]): string {
+  const part = title.match(/ \(Pr\)$/)?.[0] ?? '', bare = title.slice(0, title.length - part.length);
+  let best = '', score = 0;
+  for (const k of known) { const s = likeness(bare, k.title); if (s > score) { score = s; best = k.title; } }
+  return score >= 0.85 ? best + part : title;
+}
+
 /** Is this class or exam for that LMS course? Ones imported before the LMS records may be saved under their title alone. */
 export const isFor = (x: { code: string; title: string }, c: { code: string; title: string }) =>
   codeKey(x.code) === codeKey(c.code) || (x.code === x.title && !/L$/i.test(c.code) && likeness(x.title, c.title) > 0.95);

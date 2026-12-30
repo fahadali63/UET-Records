@@ -60,6 +60,7 @@ async function refresh() {
     }));
     if (s.warnings.length) status(`${s.warnings.length} item(s) on the LMS could not be read. The app lists them in Settings.`);
   }
+  ($('tell') as HTMLInputElement).checked = !r.quiet;
   show('shape', !!r.shape);
   show('changes', r.changes.length > 0);
   $('changeList').replaceChildren(...r.changes.slice(-6).reverse().map(c => { const li = document.createElement('li'); li.append(el('span', c)); return li; }));
@@ -106,6 +107,8 @@ $('shape').addEventListener('click', async () => {
   await navigator.clipboard.writeText(JSON.stringify(r.shape, null, 1));
   status('Copied how the dues and survey pages are built: field names only, none of your details. Send it to whoever looks after the app.');
 });
+
+$('tell').addEventListener('change', e => { chrome.runtime.sendMessage({ type: 'quiet', on: !(e.target as HTMLInputElement).checked }); });
 
 const asking = (on: boolean) => { show('confirm', on); show('links', !on); $(on ? 'no' : 'clear').focus(); };
 $('clear').addEventListener('click', () => asking(true));

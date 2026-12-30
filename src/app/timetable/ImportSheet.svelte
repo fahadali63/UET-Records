@@ -4,6 +4,8 @@
   import type { Page } from '../../core/timetable/pdfPage';
   import { rec } from '../records/state.svelte';
   import { PAPER, classesCsv, examsCsv, isMine, parseCsv, parseSheets, type Sheet } from '../../core/timetable/parse';
+  import { mendTitle } from '../../core/timetable/match';
+  import { schemeFor } from '../../core/records/schemes';
   import { clock, shortDate, sortSlots, span } from '../../core/timetable/plan';
   import { DAYS, codeKey, examKey, type ClassCourse, type Exam } from '../../core/timetable/types';
   import { download, tt } from './state.svelte';
@@ -61,6 +63,10 @@
 
   function load() {
     const mine = tt.mine, p = 'pages' in last ? parsePdf(last.pages, mine, examKind, paper) : parseSheets(last.sheets, examKind, mine, paper);
+    if (scanned) {
+      const titles = [...Object.values(rec.store?.marks ?? {}), ...(schemeFor(roll)?.courses ?? [])];
+      for (const c of [...p.courses, ...p.exams]) if (c.code === c.title) c.code = c.title = mendTitle(c.title, titles);
+    }
     problems = scanned ? p.problems.map(x => x.replace(/^This PDF is a scan.*/, 'No writing was found in this picture.').replace(/has no table lines, so it was not read/, 'shows no table lines. Take the picture straight on, in good light, with the whole table in it')) : p.problems;
     openEnded = kind === 'exams' ? p.openEnded : 0;
     if ('pages' in last && last.total > last.pages.length) problems = [...problems, `Only the first ${last.pages.length} of ${last.total} pages were read`];

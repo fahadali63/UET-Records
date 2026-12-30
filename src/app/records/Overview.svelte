@@ -2,7 +2,11 @@
   import { tick, untrack } from 'svelte';
   import { gsap } from 'gsap';
   import Icon from '../Icon.svelte';
+  import Degree from './Degree.svelte';
   import Help from './Help.svelte';
+  import Ruler from './Ruler.svelte';
+  import Semesters from './Semesters.svelte';
+  import { afterCourse, degree } from '../../core/records/degree';
   import { ui, type Course } from '../ui.svelte';
   import { outstanding, rupees } from '../../core/records/fees';
   import { allFees } from './feeSync.svelte';
@@ -10,7 +14,7 @@
   import { time, tt } from '../timetable/state.svelte';
   import { pressable } from '../motion';
   import { carousel } from '../carousel';
-  import { ROUGH_SCALE, attendanceLog, attendanceSummary, gradeOf, marksSummary, neededOnRemaining, sortSemesters, workOf, type AttendanceSummary, type ClassRecord, type MarksSummary } from '../../core/records/calc';
+  import { ROUGH_SCALE, attendanceLog, attendanceSummary, gradeOf, marksSummary, neededOnRemaining, workOf, type AttendanceSummary, type ClassRecord, type MarksSummary } from '../../core/records/calc';
   import { isFor } from '../../core/timetable/match';
   import { clock, daysUntil, nextClass, shortDate, upcoming } from '../../core/timetable/plan';
   import { DAYS } from '../../core/timetable/types';
@@ -174,9 +178,22 @@
   };
   const next = $derived(cur && current ? classIn(tt.courses.filter(c => isFor(c, cur.c))) : null);
   const anyClass = $derived(classIn(tt.courses));
-  const anyExam = $derived(upcoming(tt.exams, time.now)[0] ?? null);
   const owed = $derived(outstanding(allFees()).total);
-  const cg = $derived(sortSemesters(Object.values(store?.transcript ?? {})).at(-1)?.cgpa ?? null);
+  const openSurveys = $derived((store?.surveys ?? []).filter(x => x.state === 'open').length);
+
+  /* ── before any score is in: what each grade in this course would do to the CGPA ── */
+  const deg = $derived(degree(rec.rollNo, Object.values(store?.transcript ?? {}), Object.values(store?.marks ?? {})));
+  const cgNow = $derived(deg.counted ? deg.points / deg.counted : null);
+  const impact = $derived.by(() => {
+    const cr = cur?.c.marks.credits;
+    if (!cur || !current || cur.s.percentSoFar !== null || !cr || cgNow === null) return null;
+    const list = afterCourse(deg, cr, ['A', 'A-', 'B+', 'B', 'B-', 'C+']), lo = list.at(-1)!.cgpa, hi = list[0].cgpa;
+    return list.map(x => ({ ...x, h: 26 + ((x.cgpa - lo) / Math.max(1e-9, hi - lo)) * 74 }));
+  });
+  let guess = $state(0);
+  $effect(() => { void cur?.c.code; guess = 0; });
+  /* ── the papers still ahead, with this course's picked out ── */
+  const papers = $derived(current ? upcoming(tt.exams, time.now).slice(0, 6) : []);
 
   /* ── change: when another course comes into focus, GSAP carries the numbers, bars and strip over to it ── */
   const shown = $state({ marks: 0, att: 0 });
@@ -219,14 +236,7 @@
   const gap = (d: number, dp: number) => { const n = fmt(Math.abs(d), dp); return n === '0' ? 'Level with' : `${n} ${n === '1' ? 'point' : 'points'} ${d > 0 ? 'above' : 'below'}`; };
 </script>
 
-<!-- the whole semester in one line: each figure opens its page -->
-<div class="glance" class:two={!store}>
-  {#if store}<button onclick={() => ui.go('gpa')}><span class="k">CGPA</span><b class="num">{cg !== null ? cg.toFixed(2) : '–'}</b></button>{/if}
-  <button onclick={() => ui.go('timetable')}><span class="k">Next class{anyClass ? ` · ${anyClass.when}` : ''}</span><b>{anyClass ? anyClass.title : 'Add your timetable'}</b></button>
-  <button onclick={() => ui.go('exams')}><span class="k">Next exam{anyExam ? ` · ${inDays(daysUntil(anyExam.date, time.now))}, ${clock(anyExam.start)}` : ''}</span><b>{anyExam ? anyExam.title || anyExam.code : 'Add your date sheet'}</b></button>
-  {#if owed}<button onclick={() => ui.go('fees')}><span class="k">Fees to pay</span><b class="num">{rupees(owed)}</b></button>
-  {:else if store}<button onclick={() => ui.go('marks')}><span class="k">Results out</span><b class="num">{all.filter(r => r.done).length} of {all.length}</b></button>{/if}
-</div>
+<Ruler course={cur && current ? cur.c : null} />
 {#if !store || !store.updatedAt}
   <Help />
 {:else}
@@ -278,7 +288,7 @@
         <!-- marks for the course in focus -->
         <section class="panel marks" aria-labelledby="mk-h">
           <header class="phead">
-            <h2 id="mk-h">Marks</h2>
+            <h2 id="mk-h">{impact ? 'If you get' : 'Marks'}</h2>
             <p class="who">{cur.c.code}</p>
             <button class="round" use:pressable onclick={() => ui.go('marks', cur.c.code)} aria-label="Open {cur.c.title} marks"><Icon name="open" size={17} /></button>
           </header>
@@ -335,6 +345,17 @@
               {#if goal}<div><dt>{goal.label}</dt><dd class="num">{goal.value}{#if goal.sub}<span class="sub">{goal.sub}</span>{/if}</dd></div>{/if}{/if}
             </dl>
             </div>
+          {:else if impact}
+            <div class="ifs" role="radiogroup" aria-label="Your CGPA after {cur.c.title}, for each grade">
+              {#each impact as x, i}
+                <button role="radio" aria-checked={i === guess} tabindex={i === guess ? 0 : -1} aria-label="{x.grade}: CGPA {x.cgpa.toFixed(3)}" onclick={() => (guess = i)} onpointerenter={() => (guess = i)}
+                  onkeydown={e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); guess = (i + d + impact.length) % impact.length; (e.currentTarget.parentElement?.children[guess] as HTMLElement)?.focus(); } }}>
+                  <span class="col"><span class="if" style="height:{x.h}%"><b class="num">{x.cgpa.toFixed(3)}</b></span></span><span class="gr">{x.grade}</span>
+                </button>
+              {/each}
+            </div>
+            <p class="than"><span><b class="state">{impact[guess].grade}</b> takes your CGPA from {cgNow!.toFixed(3)} to <b class="state num">{impact[guess].cgpa.toFixed(3)}</b></span></p>
+            <div class="base"><p class="small muted">Add your quiz and exam scores, and this shows your marks and what you need in the final.</p><button class="btn act" onclick={() => ui.go('marks', cur.c.code)}>Add scores</button></div>
           {:else}
             <p class="empty">No result for {cur.c.code} yet. The LMS shows students only the final result, so add your quiz and exam scores yourself to see where you stand.</p>
             <button class="btn act" onclick={() => ui.go('marks', cur.c.code)}>Add scores</button>
@@ -344,9 +365,9 @@
         <!-- attendance for the course in focus -->
         <section class="panel att" aria-labelledby="at-h">
           <header class="phead">
-            <h2 id="at-h">Attendance</h2>
+            <h2 id="at-h">{!cur.a && papers.length ? 'Papers' : 'Attendance'}</h2>
             <p class="who">{cur.c.code}</p>
-            {#if cur.a || current}<button class="round" use:pressable onclick={() => ui.go('attendance', cur.c.code)} aria-label="Open {cur.c.title} attendance"><Icon name="open" size={17} /></button>{/if}
+            {#if cur.a || current}<button class="round" use:pressable onclick={() => (!cur.a && papers.length ? ui.go('exams') : ui.go('attendance', cur.c.code))} aria-label={!cur.a && papers.length ? 'Open exams' : `Open ${cur.c.title} attendance`}><Icon name="open" size={17} /></button>{/if}
           </header>
           {#if cur.a && cur.st}
             {#if cur.log.length}
@@ -377,11 +398,14 @@
               <b class="num">{fmt(shown.att, 0)}%</b>
               <p class="than"><b class="state {cur.st.tone} num">{gap(cur.a.percent - limit, 0)}</b>the {limit}% limit</p>
             </div>
+          {:else if papers.length}
+            <ul class="papers">{#each papers as e (e.code + e.kind)}<li class:on={isFor(e, cur.c)}><b class="num">{shortDate(e.date).split(' ').slice(0, 2).join(' ')}</b><span>{e.title || e.code}</span><span class="num t">{clock(e.start)}</span></li>{/each}</ul>
+            <div class="base"><p class="small muted">Attendance</p><p><b class="state">None recorded for {cur.c.code}.</b> Log your classes to see how many you can miss.</p><button class="btn act" onclick={() => ui.go('attendance', cur.c.code)}>Log classes</button></div>
           {:else}
             <p class="empty">{current ? `Teachers have not posted attendance for ${cur.c.code}. Log your classes yourself to see how many you can still miss.` : `No attendance was recorded for ${cur.c.code}.`}</p>
             {#if current}<button class="btn act" onclick={() => ui.go('attendance', cur.c.code)}>Log classes</button>{/if}
           {/if}
-          {#if (cur.a && cur.st) || exam || next}
+          {#if (cur.a && cur.st) || (!papers.length && exam) || next}
             <div class="base">
               {#if cur.a && cur.st}
             <dl class="cells">
@@ -393,7 +417,7 @@
               {/if}
           {#if exam || next}
             <ul class="next">
-              {#if exam}
+              {#if exam && (cur.a || !papers.length)}
                 <li><button use:pressable={0.98} onclick={() => ui.go('exams')}>
                   <span class="txt"><span class="k">Exam · {inDays(daysUntil(exam.date, time.now))}</span><span class="v num">{shortDate(exam.date)} · {clock(exam.start)}{exam.room ? ` · ${exam.room}` : ''}</span></span><Icon name="chevron" size={15} />
                 </button></li>
@@ -411,11 +435,20 @@
       {/if}
     </div>
   </div>
+
+  <div class="low"><Semesters /><Degree /></div>
+
+  <div class="facts">
+    <button onclick={() => ui.go('timetable')}><span class="k">Next class{anyClass ? ` · ${anyClass.when}` : ''}</span><b>{anyClass ? anyClass.title : 'Add your timetable'}</b></button>
+    <button onclick={() => ui.go('fees')}><span class="k">Fees</span><b class="num">{owed ? `${rupees(owed)} to pay` : allFees().length ? 'Nothing to pay' : 'Check your fees'}</b></button>
+    <button onclick={() => ui.go('surveys')}><span class="k">Course surveys</span><b>{!store.surveys ? 'After your next save' : openSurveys ? `${openSurveys} to fill in` : 'Nothing to fill in'}</b></button>
+    <button onclick={() => ui.go('requests')}><span class="k">Student requests</span><b>{!store.dues?.requests ? 'After your next save' : store.dues.requests.length ? `${store.dues.requests.length} on the LMS` : 'None filed'}</b></button>
+  </div>
 {/if}
 
 <style>
   /* ── layout: phones stack the carousel (a row you swipe) over the two panels; wide screens put it between them ── */
-  .ov { container-type: inline-size; --fold: max(450px, calc(100dvh / var(--zoom, 1) - var(--above, 220px))); }
+  .ov { container-type: inline-size; --fold: clamp(470px, calc(100dvh / var(--zoom, 1) - var(--above, 220px)), 600px); }
   .grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'mid' 'marks' 'att'; }
   .mid { grid-area: mid; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .marks { grid-area: marks; } .att { grid-area: att; }
@@ -435,24 +468,39 @@
   .cells .sub { display: block; font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; color: var(--text-3); }
   .cells dd { margin: 0; font-size: var(--fs-md); font-weight: 600; letter-spacing: -0.01em; line-height: 1.35; white-space: nowrap; }
 
-  /* the semester in one line, split by hairlines */
-  .glance { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1.4fr) auto; margin-bottom: 16px; border-block: 1px solid var(--border-strong); }
-  .glance.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .glance button { display: grid; align-content: start; gap: 1px; min-height: 56px; padding: 9px 20px; border: 0; background: none; text-align: left; }
-  .glance button + button { border-left: 1px solid var(--border-strong); }
-  .glance button:first-child { padding-left: 6px; }
-  .glance .k { font-size: var(--fs-sm); color: var(--text-3); }
-  .glance b { font-size: var(--fs-md); line-height: 1.35; }
-  .glance button:hover b { text-decoration: underline; text-underline-offset: 3px; }
-  .act { align-self: start; }
+  /* before any score: a bar for each grade. They start partway up, so the small differences can be seen */
+  .ifs { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); min-height: 170px; margin-inline: -4px; }
+  .ifs button { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 24px 4px 0; border: 0; border-radius: var(--r); background: none; }
+  .col { flex: 1; display: flex; align-items: flex-end; }
+  .if { position: relative; width: 100%; border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--hatch); background: repeating-linear-gradient(135deg, var(--hatch) 0 1px, transparent 1px 7px); transition: height 0.3s ease-out; }
+  [aria-checked='true'] .if { background: var(--text); box-shadow: none; }
+  .if b { position: absolute; left: -8px; right: -8px; bottom: calc(100% + 3px); font-size: var(--fs-sm); text-align: center; letter-spacing: -0.02em; }
+  .gr { font-weight: 600; text-align: center; color: var(--text-2); }
+  [aria-checked='true'] .gr { color: var(--text); }
+  .papers { flex: 1; list-style: none; margin: 0 -10px; padding: 0; }
+  .papers li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 8px 10px; border-radius: var(--r); line-height: 1.35; }
+  .papers li.on { background: var(--text); color: var(--surface); }
+  .papers .t { font-size: var(--fs-sm); color: var(--text-2); }
+  .papers .on .t { color: inherit; }
+  .base .act { margin-top: 10px; }
+  /* under the board: the whole degree, then where everything else stands */
+  .low { container-type: inline-size; display: grid; gap: 24px; margin-top: 24px; }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 24px; border-block: 1px solid var(--border-strong); }
+  .facts button { display: grid; align-content: start; gap: 1px; min-height: 60px; padding: 11px 20px; border: 0; background: none; text-align: left; }
+  .facts button + button { border-left: 1px solid var(--border-strong); }
+  .facts button:first-child { padding-left: 6px; }
+  .facts .k { font-size: var(--fs-sm); color: var(--text-3); }
+  .facts b { font-size: var(--fs-md); line-height: 1.35; }
+  .facts button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  @media (min-width: 1180px) { .low { grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); } }
   @media (max-width: 760px) {
-    .glance:not(.two) { grid-template-columns: auto minmax(0, 1fr); }
-    .glance button { padding: 9px 12px; }
-    .glance button:nth-child(odd) { padding-left: 6px; border-left: 0; }
-    .glance button:nth-child(4) { grid-column: 1; grid-row: 2; padding-left: 6px; border-left: 0; }
-    .glance button:nth-child(3) { grid-column: 2; grid-row: 2; padding-left: 12px; border-left: 1px solid var(--border-strong); }
-    .glance button:nth-child(n + 3) { border-top: 1px solid var(--border-strong); }
+    .low { gap: 16px; margin-top: 16px; }
+    .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .facts button { padding: 10px 12px; }
+    .facts button:nth-child(odd) { padding-left: 6px; border-left: 0; }
+    .facts button:nth-child(n + 3) { border-top: 1px solid var(--border-strong); }
   }
+  .act { align-self: start; }
 
   /* ── carousel ── */
   .mhead { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; }
@@ -460,6 +508,7 @@
   .mhead select { margin-right: auto; }
   .pos { color: var(--text-3); font-size: var(--fs-sm); margin-right: 4px; white-space: nowrap; }
   @media (max-width: 480px) { .pos { display: none; } }
+  @container (min-width: 960px) and (max-width: 1040px) { .pos { display: none; } }
   /* the arrows point the way the cards travel: sideways in a row, up and down in a column */
   .turn { display: grid; transform: rotate(-90deg); }
   .stage { --axis: x; --gap: 12px; position: relative; overflow: hidden; }

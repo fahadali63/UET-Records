@@ -8,6 +8,7 @@
   import gpa from '@phosphor-icons/core/fill/graduation-cap-fill.svg?raw';
   import fees from '@phosphor-icons/core/fill/wallet-fill.svg?raw';
   import surveys from '@phosphor-icons/core/fill/list-checks-fill.svg?raw';
+  import requests from '@phosphor-icons/core/fill/tray-fill.svg?raw';
   import timetable from '@phosphor-icons/core/fill/table-fill.svg?raw';
   import sheet from '@phosphor-icons/core/fill/clipboard-text-fill.svg?raw';
   import bell from '@phosphor-icons/core/fill/bell-fill.svg?raw';
@@ -23,7 +24,7 @@
   import dn from '@phosphor-icons/core/bold/arrow-down-bold.svg?raw';
   import down from '@phosphor-icons/core/bold/caret-down-bold.svg?raw';
   import chevron from '@phosphor-icons/core/bold/caret-right-bold.svg?raw';
-  const raw = { home, marks, calendar, gpa, fees, surveys, timetable, sheet, bell, settings, help, sun, moon, more, search, x, open, up, dn, down, chevron };
+  const raw = { home, marks, calendar, gpa, fees, surveys, requests, timetable, sheet, bell, settings, help, sun, moon, more, search, x, open, up, dn, down, chevron };
   export type IconName = keyof typeof raw;
   const ICONS = Object.fromEntries(Object.entries(raw).map(([k, svg]) => [k, svg.replace(/^<svg[^>]*>|<\/svg>\s*$/g, '')])) as Record<IconName, string>;
 </script>

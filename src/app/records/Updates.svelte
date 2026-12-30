@@ -2,7 +2,20 @@
   import Icon from '../Icon.svelte';
   import { rec, ackChanges } from './state.svelte';
   import { ui } from '../ui.svelte';
+  import { dues, reminders } from '../../core/calendar';
+  import { time, tt } from '../timetable/state.svelte';
+  import { allFees } from './feeSync.svelte';
+  const soon = $derived(reminders(dues(tt.exams, allFees(), rec.store?.surveys ?? []), time.now, 14));
 </script>
+
+{#if soon.length}
+  <section class="card list soon">
+    <div class="head"><h2>Coming up</h2></div>
+    {#each soon as r (r.due.id)}
+      <button class="item" onclick={() => ui.go(r.due.kind === 'exam' ? 'exams' : r.due.kind === 'fee' ? 'fees' : 'surveys')}><span class="t">{#if r.inDays <= 1}<b class="state warn">{r.inDays ? 'Tomorrow.' : 'Today.'}</b> {/if}{r.text}</span><Icon name="chevron" /></button>
+    {/each}
+  </section>
+{/if}
 
 {#if rec.changes.length}
   <section class="card list">
@@ -21,6 +34,8 @@
 
 <style>
   .list { overflow: hidden; }
+  .soon { margin-bottom: 14px; }
+  .soon .head { min-height: 48px; }
   .head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 18px; }
   h2 { font-size: var(--fs-md); }
   .item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--border); background: none; padding: 12px 18px; color: var(--text); }

@@ -24,12 +24,17 @@ From source, for the app at http://localhost:5174:
 
 ## Dues and surveys
 
-Read from Dues Management (Student Profile, Fee Challans, Dues Summary, Miscellaneous Challan, scholarships) and Course
-Surveys on the LMS. These pages have no documented layout, so the reader finds them by menu name and uses the LMS's own
+Read from Dues Management (Student Profile, Fee Challans, Dues Summary, Miscellaneous Challan, scholarships), Course
+Surveys and Student Request on the LMS. These pages have no documented layout, so the reader finds them by menu name and uses the LMS's own
 field labels. A row is kept only when it names you as its owner. CNIC, phone, address and bank fields are never asked for.
 
 If something is missing or wrong, **Fees missing or wrong?** in the popup copies how those pages are built (field names,
 none of your details). That is enough to fix the reader.
+
+## Notifications
+
+Checked every 3 hours from what is already saved, so no site is contacted for it. The app tells the extension your exam
+dates, so it can remind you about those too. Turn all of it off in the popup.
 
 ## Which site may read the records
 

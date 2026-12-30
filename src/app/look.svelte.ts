@@ -5,7 +5,9 @@ export const BLUR_MAX = 24;
 
 const KEY = 'uet.look', OLD = 'uet.theme'; // OLD: versions that saved only the theme
 export type Theme = 'light' | 'dark' | 'system';
-interface Saved { blur: number; refraction: boolean; solid?: boolean; theme?: Theme }
+interface Saved { blur: number; refraction: boolean; solid?: boolean; theme?: Theme; size?: number }
+/** How big everything is. 1 is the browser's own size: the window's width never changes it. */
+export const SIZES: { id: number; label: string }[] = [{ id: 0.9, label: 'Small' }, { id: 1, label: 'Normal' }, { id: 1.1, label: 'Large' }];
 const reduce = matchMedia('(prefers-reduced-transparency: reduce)');
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 let systemDark = $state(darkQuery.matches);
@@ -25,7 +27,8 @@ function load(): Saved {
       blur: Number.isFinite(s?.blur) ? s.blur : d.blur,
       refraction: typeof s?.refraction === 'boolean' ? s.refraction : d.refraction,
       ...(typeof s?.solid === 'boolean' && { solid: s.solid }),
-      ...((s?.theme === 'light' || s?.theme === 'dark') && { theme: s.theme })
+      ...((s?.theme === 'light' || s?.theme === 'dark') && { theme: s.theme }),
+      ...(SIZES.some(x => x.id === s?.size) && { size: s.size })
     };
   } catch { return d; }
 }
@@ -36,7 +39,8 @@ export const look = $state({
   /** solid surfaces instead of glass: the student's choice, or the system's "reduce transparency" until they choose */
   solid: saved.solid ?? reduce.matches,
   /** light, dark, or whatever the system uses */
-  theme: (saved.theme ?? 'system') as Theme
+  theme: (saved.theme ?? 'system') as Theme,
+  size: saved.size ?? 1
 });
 /** The theme on screen now. */
 export const dark = () => (look.theme === 'system' ? systemDark : look.theme === 'dark');
@@ -49,21 +53,18 @@ export function setLook(p: Partial<Saved>) {
   const s: Saved = { blur: look.blur, refraction: look.refraction };
   if ('solid' in p || saved.solid !== undefined) s.solid = saved.solid = look.solid;
   if (look.theme !== 'system') s.theme = look.theme;
+  if (look.size !== 1) s.size = look.size;
   try { localStorage.setItem(KEY, JSON.stringify(s)); localStorage.removeItem(OLD); } catch { /* private mode */ }
 }
 reduce.addEventListener('change', () => { if (saved.solid === undefined) look.solid = reduce.matches; });
-
-/** Interface scale for wide windows (see body in global.css). Phones and small laptops stay at 1. */
-export const zoomFor = (w: number) => (w < 961 ? 1 : Math.min(1.3, Math.max(1, w / 1400)));
-const setZoom = () => document.documentElement.style.setProperty('--zoom', String(zoomFor(innerWidth)));
-setZoom();
-addEventListener('resize', setZoom);
 
 $effect.root(() => {
   $effect(() => {
     const r = document.documentElement;
     r.dataset.glass = look.solid ? 'off' : 'on';
     r.style.setProperty('--glass-blur', look.blur + 'px');
+    r.style.setProperty('--zoom', String(look.size));
+    dispatchEvent(new Event('resize')); // the dashboard measures itself again
   });
   $effect(() => {
     const d = dark();

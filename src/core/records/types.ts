@@ -77,7 +77,7 @@ export interface RecordsStore {
   /** Missing in copies made before version 1.1 of the extension, and when the LMS shows no fee page. */
   fees?: Fees;
   /** The other Dues Management pages, under the LMS's own labels. */
-  dues?: { profile?: Pair[]; summary?: Pair[][]; scholarships?: Pair[][] };
+  dues?: { profile?: Pair[]; summary?: Pair[][]; scholarships?: Pair[][]; requests?: Pair[][] };
   surveys?: Survey[];
   /** Things the reader could not interpret; shown in the app so bugs are visible. */
   warnings: string[];

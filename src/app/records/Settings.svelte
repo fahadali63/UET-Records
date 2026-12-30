@@ -5,7 +5,7 @@
   import Avatar from '../Avatar.svelte';
   import { makeAvatar } from '../avatar';
   import { readRoll } from '../../core/records/person';
-  import { look, setLook, strongDevice, BLUR_MAX, type Theme } from '../look.svelte';
+  import { look, setLook, strongDevice, BLUR_MAX, SIZES, type Theme } from '../look.svelte';
   import { makeBackup, openFile, eraseAll } from '../backup';
   import { download } from '../timetable/state.svelte';
   let msg = $state('');
@@ -61,6 +61,12 @@
       <div><b id="theme-l">Theme</b></div>
       <div class="segmented" role="group" aria-labelledby="theme-l">
         {#each THEMES as t}<button aria-pressed={look.theme === t.id} onclick={() => setLook({ theme: t.id })}>{t.label}</button>{/each}
+      </div>
+    </div>
+    <div class="row">
+      <div><b id="size-l">Size</b><p class="muted small">How big text and buttons are.</p></div>
+      <div class="segmented" role="group" aria-labelledby="size-l">
+        {#each SIZES as z}<button aria-pressed={look.size === z.id} onclick={() => setLook({ size: z.id })}>{z.label}</button>{/each}
       </div>
     </div>
     <div class="row">
