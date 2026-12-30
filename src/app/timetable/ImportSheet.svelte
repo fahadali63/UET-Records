@@ -17,7 +17,7 @@
   let done = $state<string[] | null>(null);
   let last = $state.raw<{ sheets: Sheet[] } | { pages: Page[]; total: number }>({ sheets: [] });
   let group = $state(''), missing = $state<string[]>([]), otherTerm = $state('');
-  const roll = $derived(rec.store?.student.rollNo ?? ''), semester = $derived(currentSemester(roll, tt.semester));
+  const roll = $derived(rec.rollNo), semester = $derived(currentSemester(roll, tt.semester));
   const groups = $derived([...new Set(rows.map(r => r.group).filter(Boolean))].sort());
 
   const shown = $derived(rows.filter(r => { const q = query.trim().toLowerCase(); return (!group || !r.group || r.group === group) && (!q || [r.code, r.title, r.section].some(v => v.toLowerCase().includes(q))); }));

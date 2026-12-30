@@ -3,10 +3,11 @@ import { isFor } from '../../core/timetable/match';
 import { codeKey, examKey, type ClassCourse, type Exam, type Plan } from '../../core/timetable/types';
 import { mergePlan } from '../../core/timetable/plan';
 import { isPlans } from '../../core/validate';
-import { rec, read, write } from '../records/state.svelte';
+import { termOn } from '../../core/records/person';
+import { onRename, rec, read, write } from '../records/state.svelte';
 import { ui } from '../ui.svelte';
 
-const KEY = 'uet.timetable', NOBODY = '|'; // NOBODY: made before any LMS records were saved
+const KEY = 'uet.timetable', NOBODY = '|'; // NOBODY: made before the app knew the student
 const EMPTY: Plan = { courses: [], exams: [] };
 const plans = $state<Record<string, Plan>>(read(KEY, isPlans) ?? {});
 
@@ -15,8 +16,8 @@ export const time = $state({ now: new Date() });
 setInterval(() => { time.now = new Date(); }, 30_000);
 
 class Timetable {
-  get semester(): string { return ui.semesters[0] ?? ''; }
-  private get key(): string { return rec.store ? rec.store.student.rollNo + '|' + this.semester : NOBODY; }
+  get semester(): string { return ui.semesters[0] ?? (rec.rollNo ? termOn(time.now) : ''); }
+  private get key(): string { return rec.rollNo ? rec.rollNo + '|' + this.semester : NOBODY; }
   get plan(): Plan { return plans[this.key] ?? EMPTY; }
   get courses(): ClassCourse[] { return this.plan.courses; }
   get exams(): Exam[] { return this.plan.exams; }
@@ -32,13 +33,18 @@ class Timetable {
 
   private save(plan: Plan) { plans[this.key] = plan; write(KEY, $state.snapshot(plans)); }
 
-  /** Moves a timetable made before the first sync to the student it belongs to. */
+  /** Moves a timetable to the student and semester it belongs to: one made before the app knew the student, or one filed
+   *  under the calendar's semester before the LMS records named the real one. */
   adopt() {
-    const loose = plans[NOBODY];
-    if (!loose || this.key === NOBODY) return;
-    const merged = mergePlan(loose, this.plan).plan;
-    delete plans[NOBODY];
-    this.save(merged);
+    if (this.key === NOBODY) return;
+    const guess = ui.semesters.length ? Object.keys(plans).filter(k => k.startsWith(rec.rollNo + '|') && k !== this.key && !ui.semesters.includes(k.slice(rec.rollNo.length + 1))) : [];
+    for (const k of [NOBODY, ...guess]) {
+      const loose = plans[k];
+      if (!loose) continue;
+      const merged = mergePlan(loose, this.plan).plan;
+      delete plans[k];
+      this.save(merged);
+    }
   }
 
   /** was: the code before editing, when an existing course was opened. */
@@ -60,6 +66,10 @@ class Timetable {
   apply(plan: Plan) { this.save(plan); }
 }
 export const tt = new Timetable();
+onRename.push((from, to) => {
+  for (const k of Object.keys(plans)) if (k.startsWith(from + '|')) { plans[to + k.slice(from.length)] ??= plans[k]; delete plans[k]; }
+  write(KEY, $state.snapshot(plans));
+});
 
 export function download(name: string, data: Blob | string, type = 'text/csv;charset=utf-8') {
   const a = document.createElement('a');

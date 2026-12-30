@@ -216,16 +216,16 @@
   const gap = (d: number, dp: number) => { const n = fmt(Math.abs(d), dp); return n === '0' ? 'Level with' : `${n} ${n === '1' ? 'point' : 'points'} ${d > 0 ? 'above' : 'below'}`; };
 </script>
 
+<!-- the whole semester in one line: each figure opens its page -->
+<div class="glance" class:two={!store}>
+  {#if store}<button onclick={() => ui.go('gpa')}><span class="k">CGPA</span><b class="num">{cg !== null ? cg.toFixed(2) : '–'}</b></button>{/if}
+  <button onclick={() => ui.go('timetable')}><span class="k">Next class{anyClass ? ` · ${anyClass.when}` : ''}</span><b>{anyClass ? anyClass.title : 'Add your timetable'}</b></button>
+  <button onclick={() => ui.go('exams')}><span class="k">Next exam{anyExam ? ` · ${inDays(daysUntil(anyExam.date, time.now))}, ${clock(anyExam.start)}` : ''}</span><b>{anyExam ? anyExam.title || anyExam.code : 'Add your date sheet'}</b></button>
+  {#if store}<button onclick={() => ui.go('marks')}><span class="k">Results out</span><b class="num">{all.filter(r => r.done).length} of {all.length}</b></button>{/if}
+</div>
 {#if !store || !store.updatedAt}
   <Help />
 {:else}
-  <!-- the whole semester in one line: each figure opens its page -->
-  <div class="glance">
-    <button onclick={() => ui.go('gpa')}><span class="k">CGPA</span><b class="num">{cg !== null ? cg.toFixed(2) : '–'}</b></button>
-    <button onclick={() => ui.go('timetable')}><span class="k">Next class{anyClass ? ` · ${anyClass.when}` : ''}</span><b>{anyClass ? anyClass.title : 'Add your timetable'}</b></button>
-    <button onclick={() => ui.go('exams')}><span class="k">Next exam{anyExam ? ` · ${inDays(daysUntil(anyExam.date, time.now))}, ${clock(anyExam.start)}` : ''}</span><b>{anyExam ? anyExam.title || anyExam.code : 'Add your date sheet'}</b></button>
-    <button onclick={() => ui.go('marks')}><span class="k">Results out</span><b class="num">{all.filter(r => r.done).length} of {all.length}</b></button>
-  </div>
   <div class="ov" bind:this={board}>
     <div class="grid">
       <!-- the course that glides into the middle is the one both side panels show -->
@@ -433,6 +433,7 @@
 
   /* the semester in one line, split by hairlines */
   .glance { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1.4fr) auto; margin-bottom: 16px; border-block: 1px solid var(--border-strong); }
+  .glance.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .glance button { display: grid; align-content: start; gap: 1px; min-height: 56px; padding: 9px 20px; border: 0; background: none; text-align: left; }
   .glance button + button { border-left: 1px solid var(--border-strong); }
   .glance button:first-child { padding-left: 6px; }
@@ -441,7 +442,7 @@
   .glance button:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .act { align-self: start; }
   @media (max-width: 760px) {
-    .glance { grid-template-columns: auto minmax(0, 1fr); }
+    .glance:not(.two) { grid-template-columns: auto minmax(0, 1fr); }
     .glance button { padding: 9px 12px; }
     .glance button:nth-child(odd) { padding-left: 6px; border-left: 0; }
     .glance button:nth-child(4) { grid-column: 1; grid-row: 2; padding-left: 6px; border-left: 0; }

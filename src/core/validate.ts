@@ -1,5 +1,6 @@
 /** Checks files before they replace saved data, so a damaged file can never break the app. */
 import type { RecordsStore } from './records/types';
+import { isPhoto, type Profile } from './records/person';
 import type { Plan } from './timetable/types';
 
 type Obj = Record<string, any>;
@@ -20,6 +21,11 @@ export const isRecords = (s: any): s is RecordsStore =>
   each(s.attendance, c => course(c) && all(c.entries, entry)) &&
   each(s.transcript, t => obj(t) && str(t.semester) && maybe(t.sgpa) && maybe(t.cgpa) && num(t.creditsEarned) &&
     all(t.courses, c => obj(c) && str(c.code) && str(c.title) && str(c.grade) && str(c.status) && maybe(c.credits) && maybe(c.percent)));
+
+export const isProfile = (p: any): p is Profile => obj(p) && str(p.name) && str(p.rollNo) && !!p.rollNo && (p.photo === undefined || isPhoto(p.photo));
+/** Other students who use the same browser, by registration number. */
+export type Others = Record<string, { name: string; records: RecordsStore | null; photo?: string }>;
+export const isOthers = (o: any): o is Others => each(o, x => obj(x) && str(x.name) && (x.photo === undefined || isPhoto(x.photo)) && (x.records === null || isRecords(x.records)));
 
 export interface Mine { scores: Record<string, any[]>; classes: Record<string, any[]> }
 export const isMineData = (m: any): m is Mine => obj(m) && each(m.scores, l => all(l, assessment)) && each(m.classes, l => all(l, entry));

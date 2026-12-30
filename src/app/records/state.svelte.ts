@@ -3,21 +3,28 @@
  * Source 1: the Chrome extension (via the bridge script, window.postMessage on this origin).
  * Source 2: a file exported from the extension (for phones, where Chrome has no extensions).
  * Source 3: what the student types in: scores per assessment and classes, which the LMS does not give them.
+ * One student is shown at a time, by registration number; others who used this browser are kept aside.
  * Saved in localStorage so the records open offline and when the LMS is down.
  */
 import { newer } from '../../core/records/merge';
-import { cleanSettings, isMineData, isRecords, type Mine } from '../../core/validate';
+import { sameRoll, type Profile } from '../../core/records/person';
+import { cleanSettings, isMineData, isOthers, isProfile, isRecords, type Mine, type Others } from '../../core/validate';
 import { keyOf, type Assessment, type AttendanceEntry, type CourseMarks, type Presence, type RecordsStore } from '../../core/records/types';
 
 const APP = 'uet-records-app', EXT = 'uet-records-ext';
-const KEY = 'uet.records', SETTINGS = 'uet.settings', MINE = 'uet.mine';
+const KEY = 'uet.records', SETTINGS = 'uet.settings', MINE = 'uet.mine', PROFILE = 'uet.profile', OTHERS = 'uet.others';
 
 /** Anything damaged in storage reads as null, so it can never stop the app from opening. */
 export function read<T>(k: string, ok: (v: unknown) => v is T): T | null { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null'); return ok(v) ? v : null; } catch { return null; } }
 export function write(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); rec.full = false; } catch { rec.full = true; } }
 
+const people = $state<{ profile: Profile | null; others: Others }>({ profile: read(PROFILE, isProfile), others: read(OTHERS, isOthers) ?? {} });
 export const rec = $state({
   store: read(KEY, isRecords),
+  /** Whose app this is. null until they have said so on the first screen. */
+  get profile() { return people.profile; },
+  get others() { return people.others; },
+  get rollNo(): string { return people.profile?.rollNo ?? this.store?.student.rollNo ?? ''; },
   changes: [] as string[],
   extension: '' as string, // extension version when connected
   full: false, // the last save did not fit in this browser's storage
@@ -30,7 +37,7 @@ export function saveSettings() { Object.assign(settings, cleanSettings($state.sn
 /* ---- typed in by the student, kept per roll number ---- */
 const mine = $state((read(MINE, isMineData) ?? { scores: {}, classes: {} }) as Mine & { scores: Record<string, Assessment[]>; classes: Record<string, AttendanceEntry[]> });
 const saveMine = () => write(MINE, $state.snapshot(mine));
-const myKey = (c: { semester: string; code: string }) => (rec.store?.student.rollNo ?? '') + '|' + keyOf(c);
+const myKey = (c: { semester: string; code: string }) => rec.rollNo + '|' + keyOf(c);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The LMS's assessments with the student's scores filled in, then the ones they added. */
@@ -60,19 +67,57 @@ export function undoClass(c: { semester: string; code: string }) { mine.classes[
 
 function accept(store: RecordsStore | null, chosen = false): boolean {
   if (!isRecords(store)) return false;
-  // A file the student picked for another roll number is a deliberate switch, whatever its age.
-  const switching = chosen && rec.store?.student.rollNo !== store.student.rollNo;
+  const roll = store.student.rollNo, me = people.profile;
+  if (me && !sameRoll(me.rollNo, roll)) {
+    // Another student's records: kept under their number, and shown only when they were picked on purpose.
+    const k = known(roll) ?? roll, had = people.others[k];
+    if (newer(($state.snapshot(had?.records) ?? null) as RecordsStore | null, store) === store) people.others[k] = { name: had?.name ?? '', photo: had?.photo, records: store };
+    write(OTHERS, $state.snapshot(people.others));
+    if (chosen) showStudent(k);
+    return true;
+  }
+  const switching = chosen && !!rec.store && !sameRoll(rec.store.student.rollNo, roll);
   if (!switching && newer($state.snapshot(rec.store) as RecordsStore | null, store) !== store) return false;
+  if (me && me.rollNo !== roll) { onRename.forEach(f => f(me.rollNo, roll)); me.rollNo = roll; } // the LMS's own spelling of the number
   rec.store = store;
-  write(KEY, store);
+  keep();
   return true;
 }
+
+/* ---- whose records are shown ---- */
+/** Called with (from, to) when what is saved under one number moves to another. */
+export const onRename: ((from: string, to: string) => void)[] = [(from, to) => {
+  for (const part of [mine.scores, mine.classes] as Record<string, unknown[]>[]) for (const k of Object.keys(part)) if (k.startsWith(from + '|')) { part[to + k.slice(from.length)] ??= part[k]; delete part[k]; }
+  saveMine();
+}];
+const keep = () => { write(PROFILE, $state.snapshot(people.profile)); write(OTHERS, $state.snapshot(people.others)); if (rec.store) write(KEY, $state.snapshot(rec.store)); else localStorage.removeItem(KEY); };
+const known = (rollNo: string) => Object.keys(people.others).find(k => sameRoll(k, rollNo));
+
+/** Sets the name, and opens whatever this browser has for the number. */
+export function setProfile(name: string, rollNo: string) {
+  const was = rec.rollNo, aside = known(rollNo), kept = aside ? { ...people.others[aside] } : null;
+  let photo = people.profile?.photo;
+  if (was && sameRoll(was, rollNo)) rollNo = was;
+  else if (was && !rec.store && !aside) onRename.forEach(f => f(was, rollNo)); // nothing from the LMS yet: a corrected number, not another student
+  else {
+    if (was) people.others[was] = { name: people.profile?.name ?? '', records: $state.snapshot(rec.store) as RecordsStore | null, photo: people.profile?.photo };
+    photo = kept?.photo;
+    rec.store = aside ? $state.snapshot(people.others[aside].records) as RecordsStore | null : null;
+    rec.changes = [];
+    if (aside) { rollNo = aside; delete people.others[aside]; }
+  }
+  people.profile = { name: name.trim() || kept?.name || '', rollNo, photo };
+  keep();
+  ask();
+}
+export function setPhoto(photo: string | undefined) { if (people.profile) { people.profile.photo = photo; keep(); } }
+export const showStudent = (rollNo: string) => setProfile(people.others[rollNo]?.name ?? '', rollNo);
 
 export function connect() {
   window.addEventListener('message', e => {
     if (e.source !== window || e.origin !== location.origin || e.data?.source !== EXT) return;
     if (e.data.type === 'hello') { rec.extension = e.data.version; ask(); }
-    if (e.data.type === 'records') { accept(e.data.store); rec.changes = e.data.changes ?? []; }
+    if (e.data.type === 'records') { accept(e.data.store); rec.changes = e.data.store && sameRoll(e.data.store.student?.rollNo ?? '', rec.rollNo) ? e.data.changes ?? [] : []; }
   });
   ask(); // in case the bridge said hello before we listened
 }
@@ -83,12 +128,10 @@ export function ackChanges() {
   window.postMessage({ source: APP, type: 'records:ack' }, location.origin);
 }
 
-export async function importFile(f: File): Promise<string> {
-  try {
-    const s = JSON.parse(await f.text());
-    if (!isRecords(s)) return 'That file is not a UET Records export.';
-    return accept(s, true) ? 'Records imported.' : 'This app already has a newer copy of your records.';
-  } catch { return 'Could not read that file.'; }
+/** A file from the extension. Returns what happened, in words. */
+export function importRecords(s: unknown): string {
+  if (!isRecords(s)) return 'That file is not a UET Records export.';
+  return accept(s, true) ? `Records for ${s.student.rollNo} opened.` : 'This app already has a newer copy of your records.';
 }
 
 export function forget() { rec.store = null; localStorage.removeItem(KEY); }

@@ -1,5 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import Avatar from './Avatar.svelte';
+  import Welcome from './Welcome.svelte';
+  import { currentSemester } from '../core/timetable/pdf';
+  import { departmentOf } from '../core/records/person';
   import Icon, { type IconName } from './Icon.svelte';
   import Confirm from './Confirm.svelte';
   import { ui, type Page } from './ui.svelte';
@@ -86,7 +90,7 @@
     overview: '', marks: 'Results, assessment weights and what you need',
     attendance: 'How many more classes you can miss', gpa: 'Transcript, trend and a what-if calculator',
     timetable: 'Your week, with clashes and free time', exams: 'Your papers by date, with clashes',
-    updates: 'Results posted or changed on the LMS', settings: 'Theme, glass, attendance limit, backup and saved data', help: 'Install the extension and sync your records'
+    updates: 'Results posted or changed on the LMS', settings: 'Your details, theme, attendance limit and backup', help: 'Install the extension and sync your records'
   };
   /* the selected nav item and tab, for the gliding highlight */
   let side = $state<HTMLElement>(), tabs = $state<HTMLElement>();
@@ -95,13 +99,17 @@
   const searchable = $derived(['overview', 'marks', 'attendance'].includes(ui.page));
 
   const hour = new Date().getHours();
-  const greeting = `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}`;
+  const greeting = $derived(`Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}${rec.profile?.name ? ', ' + rec.profile.name.split(/\s+/)[0] : ''}`);
+  /* "Semester 7, CRP", from the registration number */
+  const place = $derived([currentSemester(rec.rollNo, tt.semester), departmentOf(rec.rollNo)].map((x, i) => (x && !i ? `Semester ${x}` : x)).filter(Boolean).join(', '));
   const heading = $derived(ui.page === 'overview' ? greeting : TITLE[ui.page]);
-  const sub = $derived(ui.page === 'overview' ? new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) : SUB[ui.page]);
-  /* the LMS copy has no name, so the last part of the roll number stands in for initials */
-  const initials = $derived((rec.store?.student.rollNo || '··').split('-').at(-1));
+  const sub = $derived(ui.page === 'overview' ? [new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), place].filter(Boolean).join(' · ') : SUB[ui.page]);
+  const source = $derived(rec.extension ? 'Extension on' : rec.store ? 'Saved copy' : 'No LMS records yet');
 </script>
 
+{#if !rec.profile}
+  <Welcome />
+{:else}
 <div class="app">
   <!-- desktop: navigation sits straight on the canvas; a charcoal pill glides to the page you are on -->
   <aside class="side" aria-label="Main navigation" bind:this={side}>
@@ -125,9 +133,9 @@
       <button class="item" data-id="settings" aria-current={ui.page === 'settings' ? 'page' : undefined} onclick={() => ui.go('settings')} use:pressable={0.97}><Icon name="settings" size={18} /> <span>Settings</span></button>
       <button class="item" data-id="help" aria-current={ui.page === 'help' ? 'page' : undefined} onclick={() => ui.go('help')} use:pressable={0.97}><Icon name="help" size={18} /> <span>Help & setup</span></button>
       <div class="me">
-        <span class="avatar" aria-hidden="true">{initials}</span>
-        <span class="who"><b class="num">{rec.store?.student.rollNo || 'Not synced yet'}</b>
-          <span class="small"><i class="dot" class:ok={!!rec.extension}></i>{rec.extension ? 'Extension on' : 'Saved copy'}</span></span>
+        <span class="avatar" aria-hidden="true"><Avatar /></span>
+        <span class="who"><b class="num">{rec.rollNo}</b>
+          <span class="small"><i class="dot" class:ok={!!rec.extension}></i>{source}</span></span>
       </div>
     </div>
   </aside>
@@ -149,7 +157,7 @@
       <button class="round" use:pressable onclick={() => ui.go('updates')} aria-label={unseen ? `Updates, ${unseen} new` : 'Updates'}>
         <Icon name="bell" size={18} />{#if unseen}<span class="pip num" aria-hidden="true">{unseen}</span>{/if}
       </button>
-      <button class="round who-btn" use:pressable onclick={() => ui.go('settings')} aria-label="Settings for {rec.store?.student.rollNo || 'this device'}">{initials}</button>
+      <button class="round who-btn" use:pressable onclick={() => ui.go('settings')} aria-label="Settings for {rec.rollNo}"><Avatar /></button>
     </header>
 
     <main class="content">
@@ -206,13 +214,14 @@
         </button>
       {/each}
       <div class="me">
-        <span class="avatar" aria-hidden="true">{initials}</span>
-        <span class="who"><b class="num">{rec.store?.student.rollNo || 'Not synced yet'}</b>
-          <span class="small"><i class="dot" class:ok={!!rec.extension}></i>{rec.extension ? 'Extension on' : 'Saved copy'}</span></span>
+        <span class="avatar" aria-hidden="true"><Avatar /></span>
+        <span class="who"><b class="num">{rec.rollNo}</b>
+          <span class="small"><i class="dot" class:ok={!!rec.extension}></i>{source}</span></span>
       </div>
     </div>
   {/if}
 </div>
+{/if}
 <Confirm />
 
 <style>

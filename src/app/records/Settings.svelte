@@ -1,12 +1,31 @@
 <script lang="ts">
   import { ask } from '../ask.svelte';
   import { ROUGH_SCALE } from '../../core/records/calc';
-  import { rec, settings, saveSettings, forget } from './state.svelte';
+  import { rec, settings, saveSettings, setProfile, setPhoto, showStudent, forget } from './state.svelte';
+  import Avatar from '../Avatar.svelte';
+  import { makeAvatar } from '../avatar';
+  import { readRoll } from '../../core/records/person';
   import { look, setLook, strongDevice, BLUR_MAX, type Theme } from '../look.svelte';
-  import { makeBackup, restoreBackup, eraseAll } from '../backup';
+  import { makeBackup, openFile, eraseAll } from '../backup';
   import { download } from '../timetable/state.svelte';
   let msg = $state('');
-  async function restore(e: Event) { const el = e.target as HTMLInputElement, f = el.files?.[0]; el.value = ''; if (f) msg = (await restoreBackup(f)) ?? ''; }
+  let name = $state(rec.profile?.name ?? ''), roll = $state(rec.rollNo), said = $state(''), wrong = $state('');
+  function saveMe(e: SubmitEvent) {
+    e.preventDefault();
+    const r = readRoll(roll), had = rec.rollNo;
+    said = ''; wrong = !name.trim() ? 'Enter your name.' : r ? '' : 'Enter the number as year-department-number, such as 2023-CRP-01.';
+    if (wrong) return;
+    setProfile(name, r!);
+    roll = rec.rollNo;
+    said = had === rec.rollNo ? 'Saved.' : rec.store ? `Showing the records of ${rec.rollNo}.` : `Saved. There are no LMS records for ${rec.rollNo} on this device yet.`;
+  }
+  async function photo(e: Event) {
+    const el = e.target as HTMLInputElement, f = el.files?.[0];
+    el.value = ''; said = wrong = '';
+    if (f) try { setPhoto(await makeAvatar(f)); said = 'Photo saved.'; } catch { wrong = 'This browser could not open that picture. Try a JPG or PNG.'; }
+  }
+  function show(r: string) { showStudent(r); name = rec.profile?.name ?? ''; roll = rec.rollNo; said = `Showing the records of ${r}.`; }
+  async function restore(e: Event) { const el = e.target as HTMLInputElement, f = el.files?.[0]; el.value = ''; if (f) msg = (await openFile(f)) ?? ''; }
   const save = () => download(`uet-records-backup-${new Date().toLocaleDateString('en-CA')}.json`, new Blob([makeBackup()], { type: 'application/json' }));
   const THEMES: { id: Theme; label: string }[] = [{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'system', label: 'Match system' }];
   async function clear() { if (await ask({ title: 'Remove the LMS records?', body: 'The extension keeps its own copy, and your scores, logged classes and timetable stay.', action: 'Remove', danger: true })) forget(); }
@@ -14,6 +33,26 @@
 </script>
 
 <div class="stack">
+  <section class="card group me" aria-labelledby="me-h">
+    <form class="row" onsubmit={saveMe} novalidate>
+      <div><h2 id="me-h">You</h2><p class="muted small">Your number sets your semester and department. Marks, classes, timetable and exams are kept separately for each number.</p>
+        {#if wrong}<p class="small err" role="alert">{wrong}</p>{:else if said}<p class="small" role="status">{said}</p>{/if}</div>
+      <div class="who">
+        <label>Name<input bind:value={name} autocomplete="name" maxlength="60"></label>
+        <label>Registration number<input bind:value={roll} autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30"></label>
+        <button class="btn">Save</button>
+      </div>
+    </form>
+    <div class="row photo">
+      <div class="face"><span class="avatar" aria-hidden="true"><Avatar /></span><div><b>Photo</b><p class="muted small">Shown instead of your initials. It stays on this device and in your backups.</p></div></div>
+      <div class="choices"><label class="btn">{rec.profile?.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" onchange={photo}></label>
+        {#if rec.profile?.photo}<button class="btn" onclick={() => { setPhoto(undefined); said = 'Photo removed.'; }}>Remove photo</button>{/if}</div>
+    </div>
+    {#each Object.entries(rec.others) as [r, o] (r)}
+      <div class="row"><div><b>{o.name || r}</b><p class="muted small">{o.name ? r + '. ' : ''}{o.records ? 'Also saved on this device.' : 'No LMS records yet.'}</p></div><button class="btn" onclick={() => show(r)}>Show</button></div>
+    {/each}
+  </section>
+
   <section class="card group appearance" aria-labelledby="look-h">
     <div class="row">
       <div><h2 id="look-h">Appearance</h2></div>
@@ -78,7 +117,14 @@
 <style>
   /* two columns on wide screens, so the page is used edge to edge */
   .stack { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); align-items: start; }
-  .appearance { grid-column: 1 / -1; }
+  .row.photo > .face:first-child { display: flex; align-items: center; gap: 14px; }
+  .avatar { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: inset 0 0 0 1.5px var(--text); font-size: var(--fs-lg); font-weight: 600; }
+  .photo .btn { position: relative; }
+  .photo input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .photo .btn:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+  .appearance, .me { grid-column: 1 / -1; }
+  .who { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+  .who label { display: grid; gap: 4px; flex: 1 1 180px; font-size: var(--fs-sm); color: var(--text-2); }
   h2 { font-size: var(--fs-md); font-weight: 600; }
   .slider { display: flex; align-items: center; gap: 12px; flex: 0 1 260px; }
   .slider input { flex: 1; min-width: 120px; }

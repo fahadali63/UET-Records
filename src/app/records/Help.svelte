@@ -1,11 +1,12 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
   import { ui } from '../ui.svelte';
-  import { rec, importFile } from './state.svelte';
+  import { rec } from './state.svelte';
+  import { openFile } from '../backup';
   let msg = $state('');
   // The site's own build carries the extension (made for this address). `npm run dev` does not.
   const zip = import.meta.env.PROD ? '/uet-records-extension.zip' : '';
-  async function onFile(e: Event) { const f = (e.target as HTMLInputElement).files?.[0]; if (f) msg = await importFile(f); }
+  async function onFile(e: Event) { const f = (e.target as HTMLInputElement).files?.[0]; if (f) msg = (await openFile(f)) ?? ''; }
 </script>
 
 <section class="hero card">
@@ -27,7 +28,7 @@
 </ol>
 
 <label class="card import">
-  <span class="t"><b>Using a phone?</b><span class="muted small">Chrome on phones can't run extensions. Use <i>Export file</i> in the extension on your laptop, then import it here.</span></span>
+  <span class="t"><b>Using a phone?</b><span class="muted small">Chrome on phones can't run extensions. Use <i>Export file</i> in the extension on your laptop, then import it here. A backup from this app works too.</span></span>
   <span class="btn">Import file</span>
   <input type="file" accept=".json,application/json" onchange={onFile} hidden>
 </label>

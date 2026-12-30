@@ -22,6 +22,8 @@ This is a student project. It is not an official UET service.
 
 ## How it gets your data
 
+- **Your name and registration number** are asked first. The number sets your semester and department, and opens the records
+  saved under it on that device. You can add a photo, and change all of it in **Settings**. On a new device, open your backup.
 - **Courses, results, attendance** come from `lms.uet.edu.pk` through a small [Chrome extension](extension/README.md).
   It reads your own records with the session you are already signed in to. It never sees your password and never
   changes anything on the LMS.
