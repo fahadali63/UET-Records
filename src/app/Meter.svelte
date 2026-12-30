@@ -23,6 +23,6 @@
   .extent { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: color-mix(in srgb, var(--text-3) 38%, var(--accent-track)); }
   .fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--accent-mark); min-width: 2px; }
   .good .fill { background: var(--good-fill); } .warn .fill { background: var(--warn-fill); } .bad .fill { background: var(--bad-fill); }
-  .marker { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
+  .marker { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface-solid); }
   .limit { position: absolute; top: -3px; bottom: -3px; width: 0; margin-left: -1px; border-left: 2px dotted var(--text-3); }
 </style>

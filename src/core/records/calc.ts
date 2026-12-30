@@ -1,4 +1,4 @@
-import type { CourseAttendance, CourseMarks, TranscriptSemester } from './types';
+import type { AttendanceEntry, CourseAttendance, CourseMarks, TranscriptSemester } from './types';
 
 /* ---------- attendance ---------- */
 
@@ -26,7 +26,24 @@ export function attendanceSummary(a: CourseAttendance, threshold = 0.75): Attend
   };
 }
 
+/** A class with its number in the semester and the attendance percentage after it. */
+export interface ClassRecord extends AttendanceEntry { no: number; percentAfter: number }
+export function attendanceLog(a: CourseAttendance): ClassRecord[] {
+  let present = 0;
+  return [...a.entries].sort((x, y) => x.date.localeCompare(y.date)).map((e, i) => {
+    if (e.presence === 'P') present++;
+    return { ...e, no: i + 1, percentAfter: (present / (i + 1)) * 100 };
+  });
+}
+
 /* ---------- marks ---------- */
+
+/** The LMS names each assessment freely; "Quiz 2", "quiz (2)" and "Quiz-2" are all the second of one kind of work. */
+export function workOf(name: string): { kind: string; no: string } {
+  const m = name.trim().match(/^(.*?[A-Za-z.)])[\s#(_-]*(\d+)\)?$/);
+  const kind = (m?.[1] ?? name.trim()) || 'Other';
+  return { kind: kind[0].toUpperCase() + kind.slice(1), no: m?.[2] ?? '' };
+}
 
 export interface MarksSummary {
   covered: number;   // weightage graded so far (out of 100)

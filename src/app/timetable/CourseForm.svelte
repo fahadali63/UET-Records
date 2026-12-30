@@ -1,5 +1,6 @@
 <script lang="ts">
   import Dialog from '../Dialog.svelte';
+  import { ask } from '../ask.svelte';
   import Icon from '../Icon.svelte';
   import { DAY_NAMES, codeKey, type ClassCourse } from '../../core/timetable/types';
   import { fromInput, hhmm } from '../../core/timetable/parse';
@@ -32,13 +33,13 @@
     tt.saveCourse({ code, title: f.title.trim() || code, section: f.section.trim(), teacher: f.teacher.trim(), slots: sortSlots(slots) }, was);
     onclose();
   }
-  function remove() { if (confirm(`Remove ${was} from your timetable?`)) { tt.removeCourse(was); onclose(); } }
+  async function remove() { if (await ask({ title: `Remove ${was}?`, body: 'It leaves your timetable. Your marks and attendance stay.', action: 'Remove', danger: true })) { tt.removeCourse(was); onclose(); } }
 </script>
 
 <Dialog title={editing ? 'Edit class' : 'Add class'} {onclose}>
   <form class="form" onsubmit={save}>
     <div class="fields">
-      <label>Course code<input bind:value={f.code} placeholder="MA-101" maxlength="16" required></label>
+      <label>Course code<input bind:value={f.code} placeholder="MA-101" maxlength="100" required></label>
       <label class="w2">Title<input bind:value={f.title} placeholder="Calculus" maxlength="100"></label>
       <label>Section<input bind:value={f.section} placeholder="A" maxlength="12"></label>
       <label class="w2">Teacher<input bind:value={f.teacher} maxlength="80"></label>
@@ -54,7 +55,7 @@
           <button type="button" class="btn ghost" aria-label="Remove this time" disabled={rows.length < 2} onclick={() => rows.splice(i, 1)}><Icon name="x" /></button>
         </div>
       {/each}
-      <button type="button" class="btn" onclick={() => rows.push({ ...rows.at(-1)!, day: Math.min(6, rows.at(-1)!.day + 2) })}><Icon name="plus" /> Add another day</button>
+      <button type="button" class="btn" onclick={() => rows.push({ ...rows.at(-1)!, day: Math.min(6, rows.at(-1)!.day + 2) })}>Add another day</button>
     </fieldset>
     {#if error}<p class="err small" role="alert">{error}</p>{/if}
     <div class="end">{#if editing}<button type="button" class="btn del" onclick={remove}>Remove</button>{/if}<button class="btn primary">Save</button></div>

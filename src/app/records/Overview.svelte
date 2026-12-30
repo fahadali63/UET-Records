@@ -1,383 +1,580 @@
 <script lang="ts">
+  import { tick, untrack } from 'svelte';
+  import { gsap } from 'gsap';
   import Icon from '../Icon.svelte';
-  import Meter from '../Meter.svelte';
   import Help from './Help.svelte';
-  import { ui } from '../ui.svelte';
+  import { ui, type Course } from '../ui.svelte';
   import { rec, settings } from './state.svelte';
-  import { attendanceSummary, gpa, gradeOf, marksSummary, neededOnRemaining, ROUGH_SCALE, sortSemesters } from '../../core/records/calc';
   import { time, tt } from '../timetable/state.svelte';
-  import { clock, daysUntil, nextClass, upcoming, week as classWeek, weekday } from '../../core/timetable/plan';
-  import { DAY_NAMES } from '../../core/timetable/types';
-  import { attendanceStatus, fmt, isLab, signed } from './status';
+  import { pressable } from '../motion';
+  import { carousel } from '../carousel';
+  import { ROUGH_SCALE, attendanceLog, attendanceSummary, gradeOf, marksSummary, neededOnRemaining, sortSemesters, workOf, type AttendanceSummary, type ClassRecord, type MarksSummary } from '../../core/records/calc';
+  import { isFor } from '../../core/timetable/match';
+  import { clock, daysUntil, nextClass, shortDate, upcoming } from '../../core/timetable/plan';
+  import { DAYS } from '../../core/timetable/types';
+  import { attendanceStatus, fmt, type Status } from './status';
 
   const store = $derived(rec.store);
   const limit = $derived(settings.attendance);
-  const targetPct = $derived(ROUGH_SCALE.find(([g]) => g === settings.target)?.[1] ?? 75);
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-  const all = $derived(ui.courses.map(c => {
+  /* ── each course: marks, attendance, and the one thing that needs attention ── */
+  interface Item { kind: string; no: string; name: string; short: string; got: number; total: number; pct: number }
+  interface Note { tone: 'good' | 'warn' | 'bad' | 'new' | 'none'; word: string; text: string }
+  interface Row { c: Course; s: MarksSummary; done: boolean; grade: string; a: AttendanceSummary | null; st: Status | null; items: Item[]; log: ClassRecord[]; note: Note }
+
+  /** Axis label: Quiz 1 -> Q1, Lab Task 3 -> LT3. The full name is in the tooltip and the label. */
+  function short(kind: string, no: string): string {
+    if (/^final/i.test(kind)) return 'Final' + no;
+    if (/^mid/i.test(kind)) return 'Mid' + no;
+    return kind.split(/[\s-]+/).filter(Boolean).map(w => w[0].toUpperCase()).join('') + no;
+  }
+  /** Items of one kind sit together: every quiz, every assignment. */
+  function groupItems(items: Item[]): { kind: string; items: Item[] }[] {
+    const by = new Map<string, Item[]>();
+    for (const it of items) by.set(it.kind.toLowerCase(), [...(by.get(it.kind.toLowerCase()) ?? []), it]);
+    return [...by.values()].map(items => ({ kind: items[0].kind, items }));
+  }
+  function kindName(kind: string, n: number): string {
+    const k = kind[0].toUpperCase() + kind.slice(1).toLowerCase();
+    return n < 2 || /s$/i.test(k) ? k : /quiz$/i.test(k) ? k + 'zes' : k + 's';
+  }
+  const goalAt = $derived(ROUGH_SCALE.find(([g]) => g === settings.target)?.[1] ?? 75);
+  /** One line per course: the thing the student should know first. */
+  function noteFor(c: Course, s: MarksSummary, st: Status | null, fresh: string[]): Note {
+    if (fresh.length) return { tone: 'new', word: 'New', text: fresh[0] + (fresh.length > 1 ? `, and ${fresh.length - 1} more` : '') };
+    if (s.finalGrade) return { tone: 'none', word: 'Result', text: [c.marks.finalPercent !== null ? `${s.finalGrade} with ${fmt(c.marks.finalPercent)}%` : s.finalGrade, c.marks.status.toLowerCase()].filter(Boolean).join(', ') };
+    if (current && st?.tone === 'bad') return { tone: 'bad', word: st.label, text: st.detail };
+    const n = s.covered ? neededOnRemaining(s, goalAt) : null;
+    if (n !== null && n > 100) return { tone: 'bad', word: 'Out of reach', text: `${settings.target} needs more than all the marks left` };
+    if (n !== null && n > 85) return { tone: 'warn', word: 'Close', text: `${settings.target} needs ${fmt(n, 0)}% of the marks left` };
+    if (current && st) return { tone: st.tone, word: st.label, text: st.detail };
+    return { tone: 'none', word: 'No result', text: 'Add your own scores and classes as you go' };
+  }
+  const current = $derived(ui.semester === ui.semesters[0]);
+
+  const all = $derived(ui.courses.map((c): Row => {
     const s = marksSummary(c.marks);
     const a = c.attendance ? attendanceSummary(c.attendance, limit / 100) : null;
-    return { c, s, a, st: a ? attendanceStatus(a, limit) : null, grade: gradeOf(s), updated: rec.changes.some(ch => ch.startsWith(c.code + ' ')) };
+    const st = a ? attendanceStatus(a, limit) : null;
+    const fresh = rec.changes.filter(ch => ch.startsWith(c.code + ' ')).map(ch => ch.slice(c.code.length + 1));
+    const items = c.marks.assessments.filter(x => x.obtained !== null && x.total).map((x): Item => {
+      const { kind, no } = workOf(x.name);
+      return { kind, no, name: x.name, short: short(kind, no), got: x.obtained!, total: x.total!, pct: (x.obtained! / x.total!) * 100 };
+    });
+    const g = gradeOf(s);
+    return { c, s, done: s.finalGrade !== null, grade: g ? (g.final ? '' : '~') + g.grade : '–', a, st, items: groupItems(items).flatMap(g => g.items), log: c.attendance ? attendanceLog(c.attendance) : [], note: noteFor(c, s, st, fresh) };
   }));
-  const shown = $derived.by(() => { const keep = new Set(ui.shown.map(c => c.code)); return all.filter(r => keep.has(r.c.code)); });
+  const rows = $derived.by(() => { const keep = new Set(ui.shown.map(c => c.code)); return all.filter(r => keep.has(r.c.code)); });
 
-  /* GPA */
-  const sems = $derived(store ? sortSemesters(Object.values(store.transcript)) : []);
-  const cg = $derived(sems.at(-1)?.cgpa ?? null);
-  const trend = $derived(sems.map(s => ({ name: s.semester, sg: s.sgpa, cg: s.cgpa })));
+  /* ── the course in focus: the most urgent one first, then wherever the student moves the carousel ── */
+  const urgency = (r: Row) => ({ bad: 0, new: 1, warn: 2, good: 3, none: 4 })[r.note.tone];
+  const key = $derived(ui.semester + rows.map(r => r.c.code).join(','));
+  let at = $derived.by(() => { void key; return untrack(() => rows.reduce((b, r, i) => (urgency(r) < urgency(rows[b]) ? i : b), 0)); });
+  const cur = $derived(rows[Math.min(at, rows.length - 1)] ?? null);
+  let stage = $state<HTMLElement>();
+  let said = $state('');
+  // the carousel loops with 4 or more courses (carousel.ts), so the buttons and keys go round with it
+  const loops = $derived(rows.length >= 4);
+  const move = (i: number) => (loops ? (i + rows.length) % rows.length : Math.max(0, Math.min(rows.length - 1, i)));
+  function nudge(d: number) {
+    const i = move(at + d);
+    if (i === at) return;
+    at = i;
+    said = `${rows[i].c.title}, ${i + 1} of ${rows.length}`;
+  }
+  function key_(e: KeyboardEvent, i: number) {
+    const k = e.key;
+    const to = k === 'ArrowDown' || k === 'ArrowRight' ? i + 1 : k === 'ArrowUp' || k === 'ArrowLeft' ? i - 1 : k === 'Home' ? 0 : k === 'End' ? rows.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    at = k === 'Home' || k === 'End' ? to : move(to);
+    stage?.querySelectorAll<HTMLElement>('[role="option"]')[at]?.focus({ preventScroll: true });
+  }
 
-  /* semester progress: average share of each course graded so far */
-  const graded = $derived.by(() => {
-    const xs = all.map(r => r.s.covered);
-    return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
+  /* ── marks chart: one hatched bar per graded item; the newest is solid until another is pointed at ── */
+  let hover = $state<number | null>(null);
+  $effect(() => { void cur?.c.code; hover = null; });
+  const pick = $derived.by(() => {
+    const items = cur?.items ?? [];
+    if (hover !== null && hover < items.length) return hover;
+    return items.length - 1;
+  });
+  const groups = $derived.by(() => {
+    let i = 0;
+    return groupItems(cur?.items ?? []).map(g => ({ name: kindName(g.kind, g.items.length), items: g.items.map(it => ({ it, i: i++, no: it.no })) }));
+  });
+  // with many kinds of work the names no longer fit side by side: the bars then carry A1, Q1 and the gaps stay
+  const named = $derived(groups.reduce((w, g) => w + Math.max(g.name.length * 6.6, g.items.length * 14) + 18, -18) <= 285);
+  // the tooltip keeps to the band above the bars, over its bar and never past the panel's edges
+  let tipX = $state(0);
+  $effect(() => {
+    void groups; void named;
+    const i = pick;
+    tick().then(() => {
+      const bar = plot?.querySelectorAll<HTMLElement>('.bar')[i], bars = bar?.offsetParent as HTMLElement | null;
+      if (bar && bars) tipX = ((bar.offsetLeft + bar.offsetWidth / 2) / bars.offsetWidth) * 100;
+    });
+  });
+  function barKey(e: KeyboardEvent, i: number) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || !cur) return;
+    e.preventDefault();
+    const n = (i + step + cur.items.length) % cur.items.length;
+    plot?.querySelectorAll<HTMLButtonElement>('.bar')[n]?.focus();
+  }
+  const goal = $derived.by(() => {
+    const s = cur?.s;
+    if (!s || cur!.done) return null;
+    const need = neededOnRemaining(s, goalAt), label = `${settings.target} needs`;
+    if (need === null) return { label: 'Rough grade', value: cur!.grade, sub: '' };
+    if (need <= 0) return { label, value: 'Secured', sub: '' };
+    if (need > 100) return { label, value: 'Out of reach', sub: '' };
+    return { label, value: `${fmt(need, 0)}%`, sub: 'on the rest' };
+  });
+  /** With no scores inside the course, its result is drawn beside the semester's other results. */
+  const results = $derived(rows.flatMap((r, i) => (r.s.percentSoFar === null ? [] : [{ i, code: r.c.code, title: r.c.title, pct: Math.min(100, r.s.percentSoFar), grade: r.grade }])));
+
+  /* ── attendance: one dot per class, a row for each month; a missed class is red with a cross ── */
+  let spot = $state<number | null>(null);
+  function spotAt(e: PointerEvent) {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
+    spot = el ? Number(el.dataset.i) : null;
+  }
+  const months = $derived.by(() => {
+    const out: { key: string; name: string; held: number; here: number; days: { k: ClassRecord; i: number }[] }[] = [];
+    (cur?.log ?? []).forEach((k, i) => {
+      const iso = /^\d{4}-\d{2}-\d{2}$/.test(k.date), key = iso ? k.date.slice(0, 7) : '';
+      let m = out.find(x => x.key === key);
+      if (!m) out.push(m = { key, name: iso ? shortDate(k.date).split(' ')[2] : 'All', held: 0, here: 0, days: [] });
+      m.days.push({ k, i });
+      m.held++;
+      if (k.presence !== 'A') m.here++;
+    });
+    return out;
+  });
+  const widest = $derived(Math.max(1, ...months.map(m => m.days.length)));
+  const dateLabel = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? shortDate(d) : d);
+  const presence = (k: ClassRecord) => (k.presence === 'A' ? 'Missed' : 'Present') + (k.own ? ', logged by you' : '');
+  const stripLabel = $derived.by(() => {
+    const log = cur?.log ?? [];
+    if (!log.length) return '';
+    const miss = log.filter(k => k.presence === 'A');
+    return `${log.length} classes from ${dateLabel(log[0].date)} to ${dateLabel(log.at(-1)!.date)}: ${miss.length} missed${miss.length ? ', on ' + miss.map(k => dateLabel(k.date)).join(', ') : ''}.`;
   });
 
-  /* attention list */
-  const attention = $derived.by(() => {
-    const out: { tone: 'bad' | 'warn'; icon: string; title: string; text: string; code: string; page: 'attendance' | 'marks' }[] = [];
-    for (const r of all) if (r.a && r.st && r.st.tone !== 'good') out.push({ tone: r.st.tone, icon: r.st.icon, title: r.c.title, text: `${r.st.label} · ${fmt(r.a.percent, 0)}%`, code: r.c.code, page: 'attendance' });
-    for (const r of all) {
-      const n = r.s.finalGrade || !r.s.covered ? null : neededOnRemaining(r.s, targetPct);
-      if (n !== null && n > 85) out.push({ tone: n > 100 ? 'bad' : 'warn', icon: 'dn', title: r.c.title, text: n > 100 ? `${settings.target} is out of reach` : `Needs ${fmt(n, 0)}% of the rest for ${settings.target}`, code: r.c.code, page: 'marks' });
+  /* ── what's next: for the course in focus, and for the student's whole week ── */
+  const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
+  const exam = $derived(cur && current ? upcoming(tt.exams.filter(e => isFor(e, cur.c)), time.now)[0] ?? null : null);
+  const classIn = (courses: typeof tt.courses) => {
+    const n = nextClass(courses, time.now);
+    return n && { title: n.meeting.course.title, room: n.meeting.room, when: n.now ? `Now, until ${clock(n.meeting.end)}` : `${n.inDays === 0 ? 'Today' : n.inDays === 1 ? 'Tomorrow' : DAYS[n.meeting.day]}, ${clock(n.meeting.start)}` };
+  };
+  const next = $derived(cur && current ? classIn(tt.courses.filter(c => isFor(c, cur.c))) : null);
+  const anyClass = $derived(classIn(tt.courses));
+  const anyExam = $derived(upcoming(tt.exams, time.now)[0] ?? null);
+  const cg = $derived(sortSemesters(Object.values(store?.transcript ?? {})).at(-1)?.cgpa ?? null);
+
+  /* ── change: when another course comes into focus, GSAP carries the numbers, bars and strip over to it ── */
+  const shown = $state({ marks: 0, att: 0 });
+  let plot = $state<HTMLElement>(), strip = $state<HTMLElement>(), board = $state<HTMLElement>();
+  let painted = false;
+  $effect(() => {
+    const r = cur;
+    if (!r) return;
+    const m = r.s.percentSoFar ?? 0, a = r.a?.percent ?? 0;
+    untrack(() => tick().then(() => morph(m, a)));
+  });
+  function morph(m: number, a: number) {
+    const first = !painted;
+    painted = true;
+    const t = (s: number) => (first || still.matches ? 0 : s); // nothing moves on load
+    gsap.to(shown, { marks: m, att: a, duration: t(0.5), ease: 'power2.out', overwrite: true });
+    if (plot) {
+      gsap.to(plot.querySelectorAll('.fill'), { height: (_, el: HTMLElement) => `${Math.max(3, Number(el.dataset.v))}%`, duration: t(0.45), stagger: t(0.03), ease: 'power3.out', overwrite: true });
     }
-    return out.sort((x, y) => (x.tone === y.tone ? 0 : x.tone === 'bad' ? -1 : 1));
+    if (strip) gsap.fromTo(strip.querySelectorAll('.dot'), { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: t(0.25), stagger: t(0.006), ease: 'power2.out', overwrite: true });
+    if (board) gsap.fromTo(board.querySelectorAll('.who'), { opacity: 0, y: 4 }, { opacity: 1, y: 0, duration: t(0.25), ease: 'power2.out', overwrite: true });
+  }
+
+  /* on wide screens the board fills the window below the title, so the carousel has a fixed stage */
+  $effect(() => {
+    if (!board) return;
+    const el = board;
+    const fit = () => {
+      const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom')) || 1;
+      el.style.setProperty('--above', `${Math.round((el.getBoundingClientRect().top + scrollY) / z + 40)}px`);
+    };
+    fit();
+    document.fonts.ready.then(fit);
+    addEventListener('resize', fit);
+    return () => removeEventListener('resize', fit);
   });
 
-  /* week strip */
-  const today = $derived(time.now);
-  const week = $derived(Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(today.getDate() - weekday(today) + i); return d; }));
-  const todays = $derived(classWeek(tt.courses)[weekday(today)]);
-  const next = $derived(nextClass(tt.courses, today));
-  const exam = $derived(upcoming(tt.exams, today)[0]);
-  const examIn = $derived(exam ? daysUntil(exam.date, today) : 0);
-
-  /* "Marks by course" bars. Before this semester has any, show the latest one that does. */
-  const barsOf = (sem: string) => ui.coursesOf(sem).map(c => ({ code: c.code, title: c.title, s: marksSummary(c.marks) })).filter(b => b.s.covered > 0);
-  const barSem = $derived(ui.semesters.slice(ui.semesters.indexOf(ui.semester)).find(s => barsOf(s).length) ?? ui.semester);
-  const bars = $derived(barsOf(barSem).map(b => ({ ...b, you: Math.min(100, b.s.percentSoFar!) })));
-  const barAvg = $derived(bars.length ? bars.reduce((t, b) => t + b.you, 0) / bars.length : null);
-  let hoverBar = $state<number | null>(null);
-  const focusBar = $derived(hoverBar ?? bars.reduce((best, b, i) => (b.you > bars[best].you ? i : best), 0));
-  function openBar(code: string) { ui.chosenSemester = barSem; ui.go('marks', code); }
-
-  /* "classes you can still miss" bars */
-  const miss = $derived(all.filter(r => r.a).map(r => ({ code: r.c.code, title: r.c.title, n: r.a!.belowThreshold ? 0 : r.a!.canMiss, st: r.st! })));
-  const missMax = $derived(Math.max(4, ...miss.map(m => m.n)));
-
-  /* small GPA line */
-  const PW = 260, PH = 110;
-  const gp = $derived.by(() => {
-    const vals = trend.flatMap(t => [t.sg, t.cg]).filter((v): v is number => v != null);
-    if (trend.length < 2 || !vals.length) return null;
-    const lo = Math.min(...vals) - 0.2, hi = Math.max(...vals) + 0.2;
-    const X = (i: number) => 8 + (i / (trend.length - 1)) * (PW - 16), Y = (v: number) => 8 + (1 - (v - lo) / (hi - lo)) * (PH - 16);
-    const path = (k: 'sg' | 'cg') => trend.map((t, i) => (t[k] == null ? '' : `${X(i).toFixed(1)},${Y(t[k]!).toFixed(1)}`)).filter(Boolean).join(' ');
-    return { sg: path('sg'), cg: path('cg'), last: [X(trend.length - 1), Y(trend.at(-1)!.sg ?? lo)] };
-  });
-  const firstSg = $derived(trend.find(t => t.sg != null)?.sg ?? null);
-  const lastSg = $derived(trend.at(-1)?.sg ?? null);
-  const ring = $derived(cg !== null ? Math.max(0, Math.min(1, cg / 4)) : 0);
+  const pct = (x: number | null | undefined) => (x == null ? '–' : fmt(x, 0) + '%');
+  /** "33.4 points below", to stand before what it is measured against. */
+  const gap = (d: number, dp: number) => { const n = fmt(Math.abs(d), dp); return n === '0' ? 'Level with' : `${n} ${n === '1' ? 'point' : 'points'} ${d > 0 ? 'above' : 'below'}`; };
 </script>
 
 {#if !store || !store.updatedAt}
   <Help />
 {:else}
-  <div class="bento">
-    <!-- hero -->
-    <section class="card hero">
-      <div class="hero-main">
-        <span class="chip"><i></i>{rec.extension ? 'Synced from the LMS' : 'Saved copy'}</span>
-        <h2>{ui.semester}</h2>
-        <p class="muted">{ui.courses.length} courses · synced {new Date(store.updatedAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</p>
-        <div class="hero-stats">
-          <div><span class="label">Results out</span><b class="num">{all.filter(r => r.s.finalGrade).length} / {all.length}</b></div>
-          <div><span class="label">Credit hours</span><b class="num">{all.reduce((t, r) => t + (r.c.marks.credits ?? 0), 0)}</b></div>
-          <div><span class="label">Updates</span><b class="num">{rec.changes.length}</b></div>
-        </div>
-      </div>
-      <div class="rail">
-        <div class="ring" style="--p:{ring}" role="img" aria-label="CGPA {cg !== null ? cg.toFixed(2) : 'unknown'} out of 4">
-          <span class="num">{cg !== null ? cg.toFixed(2) : '–'}</span><small>CGPA</small>
-        </div>
-        <button class="railbtn" title="Marks" aria-label="Marks" onclick={() => ui.go('marks')}><Icon name="marks" /></button>
-        <button class="railbtn" title="Attendance" aria-label="Attendance" onclick={() => ui.go('attendance')}><Icon name="calendar" /></button>
-        <button class="railbtn" title="GPA" aria-label="GPA" onclick={() => ui.go('gpa')}><Icon name="chart" /></button>
-      </div>
-    </section>
-
-    <!-- classes you can still miss -->
-    <section class="card miss">
-      <span class="roundico"><Icon name="calendar" /></span>
-      <h3>Classes you can miss</h3>
-      {#if miss.length}
-        {@const risky = miss.filter(m => m.st.tone !== 'good').length}
-        <p class="small" class:warnt={risky > 0} class:okt={risky === 0}><Icon name={risky ? 'alert' : 'ok'} size={13} /> {risky ? `${risky} at the limit` : 'All safe'}</p>
-        <div class="mbars" role="img" aria-label={miss.map(m => `${m.code}: ${m.n}`).join(', ')}>
-          {#each miss as m}
-            <div class="mb" title="{m.title}: you can miss {m.n} more ({m.st.label})">
-              <span class="val num">{m.n}</span>
-              <span class="cap {m.st.tone}" style="height:{Math.max(6, (m.n / missMax) * 100)}%"></span>
-              <span class="lbl">{m.code.split('-')[0]}<br>{m.code.split('-')[1]}</span>
+  <!-- the whole semester in one line: each figure opens its page -->
+  <div class="glance">
+    <button onclick={() => ui.go('gpa')}><span class="k">CGPA</span><b class="num">{cg !== null ? cg.toFixed(2) : '–'}</b></button>
+    <button onclick={() => ui.go('timetable')}><span class="k">Next class{anyClass ? ` · ${anyClass.when}` : ''}</span><b>{anyClass ? anyClass.title : 'Add your timetable'}</b></button>
+    <button onclick={() => ui.go('exams')}><span class="k">Next exam{anyExam ? ` · ${inDays(daysUntil(anyExam.date, time.now))}, ${clock(anyExam.start)}` : ''}</span><b>{anyExam ? anyExam.title || anyExam.code : 'Add your date sheet'}</b></button>
+    <button onclick={() => ui.go('marks')}><span class="k">Results out</span><b class="num">{all.filter(r => r.done).length} of {all.length}</b></button>
+  </div>
+  <div class="ov" bind:this={board}>
+    <div class="grid">
+      <!-- the course that glides into the middle is the one both side panels show -->
+      <section class="mid" aria-labelledby="cs-h">
+        <header class="mhead">
+          <h2 id="cs-h">Courses</h2>
+          {#if ui.semesters.length > 1}
+            <select value={ui.semester} onchange={e => (ui.chosenSemester = e.currentTarget.value)} aria-label="Semester">{#each ui.semesters as s}<option value={s}>{s}</option>{/each}</select>
+          {:else}<span class="sem">{ui.semester}</span>{/if}
+          {#if rows.length > 1}
+            <span class="pos num" aria-hidden="true">{Math.min(at, rows.length - 1) + 1} of {rows.length}</span>
+            <button class="round" use:pressable aria-label="Previous course" aria-disabled={!loops && at === 0} onclick={() => nudge(-1)}><span class="turn"><Icon name="up" size={17} /></span></button>
+            <button class="round" use:pressable aria-label="Next course" aria-disabled={!loops && at >= rows.length - 1} onclick={() => nudge(1)}><span class="turn"><Icon name="dn" size={17} /></span></button>
+          {/if}
+          <span class="sr" aria-live="polite">{said}</span>
+        </header>
+        {#if rows.length}
+          <div class="viewport">
+            <div class="stage" role="listbox" aria-labelledby="cs-h" bind:this={stage}
+              use:carousel={{ at, key, onpick: (i: number) => (at = i) }}>
+              {#each rows as r, i (r.c.code)}
+                <div class="course" data-slide role="option" aria-selected={i === at} tabindex={i === at ? 0 : -1}
+                  aria-label="{r.c.title}, {r.c.code}. Marks {pct(r.s.percentSoFar)}, attendance {r.a ? pct(r.a.percent) : 'not recorded'}. {r.note.word}: {r.note.text}"
+                  onclick={() => (at = i)} onkeydown={e => key_(e, i)}>
+                  <div class="ctop">
+                    <span class="code">{r.c.code}</span>
+                    {#if r.c.section}<span class="sec">Section {r.c.section}</span>{/if}
+                  </div>
+                  <h3>{r.c.title}</h3>
+                  <dl class="cells">
+                    <div><dt>Marks</dt><dd class="num">{pct(r.s.percentSoFar)}</dd></div>
+                    <div><dt>Attendance</dt><dd class="num">{r.a ? pct(r.a.percent) : '–'}</dd></div>
+                    {#if r.done}<div><dt>Grade</dt><dd>{r.grade}</dd></div>{:else}<div><dt>Graded</dt><dd class="num">{fmt(r.s.covered, 0)} of 100</dd></div>{/if}
+                  </dl>
+                  <p class="note"><b class="state {r.note.tone}">{r.note.word}.</b> {r.note.text}</p>
+                </div>
+              {/each}
             </div>
-          {/each}
-        </div>
-      {:else}<p class="faint small">No attendance on the LMS for {ui.semester}. Log classes yourself in Attendance.</p>{/if}
-    </section>
-
-    <!-- week + latest -->
-    <div class="side">
-    <section class="card cal">
-      <div class="days">
-        {#each week as d}
-          <span class="dl">{d.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2)}</span>
-        {/each}
-        {#each week as d}
-          <span class="dn num" class:today={d.toDateString() === today.toDateString()}>{d.getDate()}</span>
-        {/each}
-      </div>
-      <p class="faint small center">{today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}{tt.courses.length ? ` · ${todays.length || 'no'} class${todays.length === 1 ? '' : 'es'}` : ''}</p>
-      <button class="sched" onclick={() => ui.go('timetable')}><Icon name="clock" size={14} />
-        <span>{#if next}<b>{next.meeting.course.title}</b> {next.now ? `until ${clock(next.meeting.end)}` : `${next.inDays === 0 ? '' : next.inDays === 1 ? 'tomorrow ' : DAY_NAMES[next.meeting.day] + ' '}${clock(next.meeting.start)}`}{:else}Add your class times{/if}</span></button>
-      {#if exam}<button class="sched" onclick={() => ui.go('exams')}><Icon name="exam" size={14} /><span><b>{exam.title}</b> exam {examIn === 0 ? 'today' : examIn === 1 ? 'tomorrow' : `in ${examIn} days`}</span></button>{/if}
-    </section>
-    <button class="card latest" onclick={() => ui.go('updates')}>
-      <span class="bar-accent"></span>
-      <span class="lt"><b>{rec.changes.at(-1) ?? 'No new results'}</b><span class="faint small">{rec.changes.length ? 'Latest from the LMS' : "You're up to date"}</span></span>
-      <Icon name="chevron" />
-    </button>
-    </div>
-
-    <!-- semester progress strip -->
-    <section class="card strip">
-      <span class="play"><Icon name="chart" size={15} /></span>
-      <div class="track" role="img" aria-label="{fmt(graded, 0)}% of the semester graded on average">
-        <span class="fill" style="width:{graded}%"></span>
-        <span class="pill num" style="left:{Math.min(94, Math.max(6, graded))}%">{fmt(graded, 0)}%</span>
-      </div>
-      <span class="num small"><b>{fmt(graded, 0)}</b><span class="faint">&nbsp;/ 100 graded</span></span>
-    </section>
-
-    <!-- marks by course -->
-    <section class="card chart">
-      <div class="ch-head">
-        <div><h3>Marks by course</h3>
-          <p class="faint small">{barAvg !== null ? `${barSem} · average ${fmt(barAvg)}%` : 'Your % of graded work'}</p>
-        </div>
-      </div>
-      {#if bars.length}
-        <div class="plot" role="group" aria-label="Your marks by course, {barSem}">
-          {#each [100, 75, 50, 25, 0] as g}
-            <div class="gl" style="bottom:{g}%"><span class="num">{g}%</span></div>
-          {/each}
-          <div class="cols" style="--n:{bars.length}">
-            {#each bars as b, i}
-              <button class="col" class:on={i === focusBar} onpointerenter={() => (hoverBar = i)} onpointerleave={() => (hoverBar = null)} onfocus={() => (hoverBar = i)} onblur={() => (hoverBar = null)} onclick={() => openBar(b.code)} aria-label="{b.title}: {fmt(b.you)}%{b.s.finalGrade ? ', grade ' + b.s.finalGrade : ''}">
-                <span class="stick" style="height:{b.you}%"></span>
-                {#if i === focusBar}
-                  <span class="tip" style="bottom:calc({b.you}% + 12px)">
-                    <b class="num">{fmt(b.you)}%{b.s.finalGrade ? ' · ' + b.s.finalGrade : ''}</b>
-                    <span>{b.title}</span>
-                  </span>
-                {/if}
-                <span class="x">{b.code}</span>
-              </button>
-            {/each}
           </div>
-        </div>
-      {:else}<p class="faint small">No marks posted yet.</p>{/if}
-    </section>
-
-    <!-- needs attention -->
-    <section class="card attention">
-      <div class="ah"><h3>Needs attention</h3><span class="faint small">({attention.length})</span></div>
-      {#each attention.slice(0, 4) as a}
-        <button class="arow" onclick={() => ui.go(a.page, a.code)}>
-          <span class="aic {a.tone}"><Icon name={a.icon} size={15} /></span>
-          <span class="at"><b>{a.title}</b><span class="faint small">{a.text}</span></span>
-        </button>
-      {:else}
-        <p class="faint small">Nothing urgent. No course is close to the attendance limit.</p>
-      {/each}
-      {#if attention.length > 4}<p class="faint small more">+{attention.length - 4} more</p>{/if}
-    </section>
-
-    <!-- performance -->
-    <section class="card perf">
-      <span class="roundico"><Icon name="pulse" /></span>
-      <h3>Performance</h3>
-      {#if firstSg !== null && lastSg !== null && trend.length > 1}
-        <p class="small"><span class="delta" class:up={lastSg >= firstSg} class:down={lastSg < firstSg}><Icon name={lastSg >= firstSg ? 'up' : 'dn'} size={13} />{signed(lastSg - firstSg, 2)}</span> <span class="faint">SGPA since {trend[0].name}</span></p>
-      {:else}<p class="faint small">SGPA by semester</p>{/if}
-      {#if gp}
-        <svg viewBox="0 0 {PW} {PH}" class="line" role="img" aria-label="SGPA by semester: {trend.map(t => `${t.name} ${t.sg?.toFixed(2)}`).join(', ')}">
-          <polyline class="cgl" points={gp.cg} />
-          <polyline class="sgl" points={gp.sg} />
-          <circle cx={gp.last[0]} cy={gp.last[1]} r="4.5" />
-        </svg>
-        <p class="legend faint small"><span><i class="lg you"></i>SGPA</span><span><i class="lg cgk"></i>CGPA</span></p>
-      {:else}<p class="faint small">Needs two semesters on the transcript.</p>{/if}
-    </section>
-
-    <!-- course list -->
-    <section class="card list">
-      <div class="ah"><h3>Courses</h3><span class="faint small">{ui.query ? `${shown.length} of ${all.length} match “${ui.query}”` : `(${all.length})`}</span></div>
-      <div class="cgrid">
-        {#each shown as { c, s, a, st, grade, updated } (c.code)}
-          <button class="crow" onclick={() => ui.go('marks', c.code)}>
-            <span class="ico" class:lab={isLab(c.code, c.title)}><Icon name={isLab(c.code, c.title) ? 'flask' : 'book'} /></span>
-            <span class="ct">
-              <span class="t1"><b>{c.title}</b>{#if grade}<span class="gstar" title={grade.final ? 'Grade on the LMS' : 'Rough guess from your scores'}>{grade.final ? '' : '~'}{grade.grade}</span>{/if}</span>
-              <span class="faint small sub">{c.code}{c.section ? ' · ' + c.section : ''}{updated ? ' · new result' : ''}</span>
-              {#if s.covered}<Meter value={s.earned} extent={s.covered} height={5} label="{fmt(s.earned)} of {fmt(s.covered)} graded" />{/if}
-              <span class="meta small">
-                {#if s.covered}<span class="num"><b>{fmt(s.earned)}</b><span class="faint">&nbsp;/ {fmt(s.covered)}</span></span>{:else}<span class="faint">Nothing graded</span>{/if}
-                {#if a && st}<span class="badge {st.tone}"><Icon name={st.icon} size={12} />{fmt(a.percent, 0)}%</span>{/if}
-              </span>
-            </span>
-          </button>
         {:else}
-          <p class="faint small">No course matches “{ui.query}”.</p>
-        {/each}
-      </div>
-    </section>
+          <p class="empty">{ui.query ? `No course matches “${ui.query}”.` : `No courses for ${ui.semester || 'this semester'} yet. Sign in to the LMS with the extension and they appear here.`}</p>
+        {/if}
+      </section>
+
+      {#if cur}
+        <!-- marks for the course in focus -->
+        <section class="panel marks" aria-labelledby="mk-h">
+          <header class="phead">
+            <h2 id="mk-h">Marks</h2>
+            <p class="who">{cur.c.code}</p>
+            <button class="round" use:pressable onclick={() => ui.go('marks', cur.c.code)} aria-label="Open {cur.c.title} marks"><Icon name="open" size={17} /></button>
+          </header>
+          {#if cur.items.length}
+            <div class="plot" bind:this={plot} role="group" aria-label="Your score on each graded item of {cur.c.title}. Use the arrow keys to move between items.">
+              <div class="bars" class:named>
+                {#each groups as g}
+                  <div class="kind" style="--n:{g.items.length}" role="group" aria-label={g.name}>
+                    <div class="set">
+                      {#each g.items as { it, i, no }}
+                        <button class="bar" class:on={i === pick} tabindex={i === pick ? 0 : -1} use:pressable={0.96}
+                          onpointerenter={() => (hover = i)} onpointerleave={() => (hover = null)} onfocus={() => (hover = i)} onblur={() => (hover = null)}
+                          onkeydown={e => barKey(e, i)} onclick={() => ui.go('marks', cur.c.code)}
+                          aria-label="{it.name}: {fmt(it.got)} of {fmt(it.total)}. Open marks.">
+                          <span class="fill" data-v={it.pct}></span>
+                          <span class="x">{named ? no : it.short}</span>
+                        </button>
+                      {/each}
+                    </div>
+                    {#if named}<span class="kname" aria-hidden="true">{g.name}</span>{/if}
+                  </div>
+                {/each}
+              </div>
+              {#if cur.items[pick]}
+                {@const it = cur.items[pick]}
+                <p class="tip" style="left:{tipX}%; transform:translateX(-{tipX}%)" aria-hidden="true">
+                  <b>{it.name}</b>
+                  <span class="num">{fmt(it.got)} / {fmt(it.total)}</span>
+                </p>
+              {/if}
+            </div>
+          {:else if cur.s.percentSoFar !== null}
+            <div class="plot" bind:this={plot} role="group" aria-label="Results in {ui.semester}. Choose a bar to see that course.">
+              <div class="bars"><div class="kind all" style="--n:{results.length}"><div class="set">
+                {#each results as r}
+                  <button class="bar" class:on={r.i === at} aria-pressed={r.i === at} use:pressable={0.96} onclick={() => (at = r.i)} aria-label="{r.title}: {fmt(r.pct)}%, grade {r.grade}">
+                    <span class="fill" data-v={r.pct}></span><span class="x">{r.code.split('-').at(-1)}</span>
+                  </button>
+                {/each}
+              </div></div></div>
+              <p class="tip plain">{ui.semester} results</p>
+            </div>
+          {/if}
+          {#if cur.s.percentSoFar !== null}
+            <div class="big">
+              <b class="num">{fmt(shown.marks, 0)}%</b>
+              {#if cur.done}<p class="than"><b class="state">Grade {cur.grade}</b>{cur.c.marks.status || 'on the LMS'}</p>
+              {:else}<p class="than">of the work<br>graded so far</p>{/if}
+            </div>
+            <div class="base">
+            <dl class="cells">
+              {#if cur.done}<div><dt>Credit hours</dt><dd class="num">{cur.c.marks.credits ?? '–'}</dd></div><div><dt>Result</dt><dd>{cur.c.marks.status || 'Final'}</dd></div>
+              {:else}<div><dt>Your marks</dt><dd class="num">{fmt(cur.s.earned)} of {fmt(cur.s.covered, 0)}</dd></div>
+              {#if goal}<div><dt>{goal.label}</dt><dd class="num">{goal.value}{#if goal.sub}<span class="sub">{goal.sub}</span>{/if}</dd></div>{/if}{/if}
+            </dl>
+            </div>
+          {:else}
+            <p class="empty">No result for {cur.c.code} yet. The LMS shows students only the final result, so add your quiz and exam scores yourself to see where you stand.</p>
+            <button class="btn act" onclick={() => ui.go('marks', cur.c.code)}>Add scores</button>
+          {/if}
+        </section>
+
+        <!-- attendance for the course in focus -->
+        <section class="panel att" aria-labelledby="at-h">
+          <header class="phead">
+            <h2 id="at-h">Attendance</h2>
+            <p class="who">{cur.c.code}</p>
+            {#if cur.a || current}<button class="round" use:pressable onclick={() => ui.go('attendance', cur.c.code)} aria-label="Open {cur.c.title} attendance"><Icon name="open" size={17} /></button>{/if}
+          </header>
+          {#if cur.a && cur.st}
+            {#if cur.log.length}
+              <figure class="strip" bind:this={strip}>
+                <div class="months" style="--rows:{months.length}; --most:{widest}" role="img" aria-label={stripLabel} onpointermove={spotAt} onpointerleave={() => (spot = null)}>
+                  {#each months as m, r (m.key)}
+                    <div class="month">
+                      <span class="mname">{m.name}</span>
+                      <span class="dots">
+                        {#each m.days as { k, i }, n}
+                          <span class="day" data-i={i} class:on={spot === i}>
+                            <span class="dot" class:miss={k.presence === 'A'}>{#if k.presence === 'A'}<Icon name="x" size={12} />{/if}</span>
+                            {#if spot === i}<span class="tip" class:under={r < 2} class:flip={n >= widest / 2}><b>{dateLabel(k.date)}</b><span>{presence(k)}</span></span>{/if}
+                          </span>
+                        {/each}
+                      </span>
+                      <span class="mcount num">{m.held ? `${m.here} of ${m.held}` : ''}</span>
+                    </div>
+                  {/each}
+                </div>
+                <figcaption>
+                  <span><i class="dot"></i>Present</span>
+                  <span><i class="dot miss"><Icon name="x" size={12} /></i>Missed</span>
+                </figcaption>
+              </figure>
+            {/if}
+            <div class="big">
+              <b class="num">{fmt(shown.att, 0)}%</b>
+              <p class="than"><b class="state {cur.st.tone} num">{gap(cur.a.percent - limit, 0)}</b>the {limit}% limit</p>
+            </div>
+          {:else}
+            <p class="empty">{current ? `Teachers have not posted attendance for ${cur.c.code}. Log your classes yourself to see how many you can still miss.` : `No attendance was recorded for ${cur.c.code}.`}</p>
+            {#if current}<button class="btn act" onclick={() => ui.go('attendance', cur.c.code)}>Log classes</button>{/if}
+          {/if}
+          {#if (cur.a && cur.st) || exam || next}
+            <div class="base">
+              {#if cur.a && cur.st}
+            <dl class="cells">
+              <div><dt>Missed</dt><dd class="num">{cur.a.held - cur.a.present} of {cur.a.held}</dd></div>
+              {#if !current}{:else if cur.a.belowThreshold}<div><dt>Attend next</dt><dd class="num">{cur.a.needToAttend} {cur.a.needToAttend === 1 ? 'class' : 'classes'}{#if cur.a.needToAttend > 1}<span class="sub">in a row</span>{/if}</dd></div>
+              {:else}<div><dt>Can still miss</dt><dd class="num">{cur.a.canMiss} {cur.a.canMiss === 1 ? 'class' : 'classes'}</dd></div>{/if}
+              <div><dt>Limit</dt><dd class="num">{limit}%</dd></div>
+            </dl>
+              {/if}
+          {#if exam || next}
+            <ul class="next">
+              {#if exam}
+                <li><button use:pressable={0.98} onclick={() => ui.go('exams')}>
+                  <span class="txt"><span class="k">Exam · {inDays(daysUntil(exam.date, time.now))}</span><span class="v num">{shortDate(exam.date)} · {clock(exam.start)}{exam.room ? ` · ${exam.room}` : ''}</span></span><Icon name="chevron" size={15} />
+                </button></li>
+              {/if}
+              {#if next}
+                <li><button use:pressable={0.98} onclick={() => ui.go('timetable')}>
+                  <span class="txt"><span class="k">Next class</span><span class="v num">{next.when}{next.room ? ` · ${next.room}` : ''}</span></span><Icon name="chevron" size={15} />
+                </button></li>
+              {/if}
+            </ul>
+          {/if}
+            </div>
+          {/if}
+        </section>
+      {/if}
+    </div>
   </div>
 {/if}
 
 <style>
-  .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; }
-  .card { padding: 20px; }
-  h3 { font-size: 14.5px; font-weight: 600; }
-  .roundico { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--text); margin-bottom: 12px; }
-  .delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
-  .delta.up { color: var(--good); } .delta.down { color: var(--bad); }
-  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
-  .legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
-  .lg.you { background: var(--accent-mark); } .lg.avg { width: 12px; height: 3px; background: var(--text); } .lg.cgk { background: var(--bar); }
+  /* ── layout: phones stack the carousel (a row you swipe) over the two panels; wide screens put it between them ── */
+  .ov { container-type: inline-size; --fold: max(450px, calc(100dvh / var(--zoom, 1) - var(--above, 220px))); }
+  .grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'mid' 'marks' 'att'; }
+  .mid { grid-area: mid; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .marks { grid-area: marks; } .att { grid-area: att; }
+  h2 { font-size: var(--fs-lg); font-weight: 600; letter-spacing: -0.02em; }
+  .empty { color: var(--text-2); padding: 8px 4px; }
+  .round { flex: none; width: max(40px, var(--hit)); height: max(40px, var(--hit)); display: grid; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--btn-bg); color: var(--text); transition: background-color 0.15s ease-out; }
+  .round:hover { background: var(--btn-hover); }
+  .round[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+  .round[aria-disabled='true']:hover { background: var(--btn-bg); }
 
-  /* hero */
-  .hero { grid-column: 1 / 7; display: flex; gap: 18px; padding: 22px; background:
-    radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 55%), var(--surface); }
-  .hero-main { flex: 1; display: grid; align-content: start; gap: 6px; min-width: 0; }
-  .chip { justify-self: start; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
-  .chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-mark); }
-  .hero h2 { font-size: 30px; font-weight: 600; letter-spacing: -0.03em; margin-top: 8px; }
-  .hero-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
-  .hero-stats div { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--r); background: var(--surface-2); }
-  .hero-stats b { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
-  .rail { display: grid; gap: 10px; justify-items: center; align-content: start; }
-  .ring { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; align-content: center;
-    background: radial-gradient(closest-side, var(--surface) 80%, transparent 81%), conic-gradient(var(--accent-mark) calc(var(--p) * 360deg), var(--accent-track) 0); }
-  .ring span { font-size: 16px; font-weight: 600; line-height: 1; }
-  .ring small { font-size: 10px; color: var(--text-3); }
-  .railbtn { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); }
-  .railbtn:hover { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+  /* figures in a row, split by hairlines rather than boxed */
+  .cells { display: flex; margin: 0; }
+  .cells > div { flex: 1 1 auto; display: grid; align-content: start; gap: 2px; min-width: 0; padding: 0 14px; }
+  .cells > div:first-child { padding-left: 0; }
+  .cells > div + div { border-left: 1px solid var(--border); }
+  .cells dt { font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; }
+  .cells .sub { display: block; font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; color: var(--text-3); }
+  .cells dd { margin: 0; font-size: var(--fs-md); font-weight: 600; letter-spacing: -0.01em; line-height: 1.35; white-space: nowrap; }
 
-  /* can-miss bars */
-  .miss { grid-column: 7 / 10; display: flex; flex-direction: column; }
-  .miss p { display: flex; align-items: center; gap: 4px; margin: 2px 0 10px; }
-  .warnt { color: var(--warn); } .okt { color: var(--good); }
-  .mbars { flex: 1; min-height: 110px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-items: end; }
-  .mb { height: 100%; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: end; gap: 4px; }
-  .mb .val { font-size: 11px; font-weight: 600; color: var(--text-2); }
-  .cap { width: 8px; border-radius: 99px; background: var(--accent-mark); align-self: end; }
-  .cap.warn { background: var(--warn-fill); } .cap.bad { background: var(--bad-fill); }
-  .lbl { font-size: 9.5px; line-height: 1.15; color: var(--text-3); text-align: center; }
-
-  /* calendar + latest */
-  .side { grid-column: 10 / 13; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 18px; }
-  .cal { padding: 16px; }
-  .days { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 10px; text-align: center; }
-  .dl { font-size: 11px; color: var(--text-3); }
-  .dn { justify-self: center; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; font-size: 12.5px; font-weight: 500; }
-  .dn.today { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-  .center { text-align: center; margin-top: 12px; }
-  .sched { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 8px 10px; border: 0; border-radius: var(--r-sm); background: var(--surface-2); color: var(--text-2); text-align: left; font-size: 12.5px; }
-  .sched:hover { background: var(--surface-3); } .sched b { font-weight: 600; color: var(--text); } .sched :global(svg) { flex: none; }
-  .latest { display: flex; align-items: center; gap: 12px; padding: 16px; text-align: left; color: var(--text); }
-  .latest:hover { border-color: var(--border-strong); }
-  .bar-accent { width: 3px; align-self: stretch; border-radius: 2px; background: var(--accent-mark); }
-  .lt { flex: 1; display: grid; min-width: 0; }
-  .lt b { font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .latest > :global(svg) { color: var(--text-3); }
-
-  /* progress strip */
-  .strip { grid-column: 1 / 7; display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
-  .play { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); flex: none; }
-  .track { position: relative; flex: 1; height: 6px; border-radius: 99px; background: var(--accent-track); }
-  .track .fill { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--accent-mark); }
-  .track .pill { position: absolute; bottom: 14px; transform: translateX(-50%); padding: 3px 9px; border-radius: 999px; background: var(--tip-bg); color: var(--tip-text); font-size: 11.5px; font-weight: 600; box-shadow: var(--shadow); white-space: nowrap; }
-
-  /* marks chart */
-  .chart { grid-column: 7 / 13; grid-row: span 2; display: flex; flex-direction: column; }
-  .ch-head { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
-  .ch-head p { margin-top: 4px; display: flex; align-items: center; gap: 6px; }
-  .pillsel { font-size: 12px; font-weight: 500; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--text-2); }
-  .plot { position: relative; flex: 1; min-height: 230px; margin: 40px 0 24px 36px; }
-  .gl { position: absolute; left: 0; right: 0; border-top: 1px solid var(--border); }
-  .gl span { position: absolute; left: -38px; top: -8px; width: 32px; text-align: right; font-size: 10.5px; color: var(--text-3); }
-  .cols { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
-  .col { position: relative; border: 0; background: none; padding: 0; cursor: pointer; height: 100%; }
-  .stick { position: absolute; bottom: 0; left: 50%; width: 9px; margin-left: -4.5px; border-radius: 99px; background: var(--bar); transition: background 0.15s; }
-  .col.on .stick { background: var(--accent-mark); }
-  .avgtick { position: absolute; left: 50%; width: 18px; margin-left: -9px; height: 3px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
-  .tip { position: absolute; left: 50%; width: max-content; transform: translateX(-50%); display: grid; padding: 6px 10px; border-radius: 10px; background: var(--tip-bg); color: var(--tip-text); font-size: 11.5px; text-align: left; white-space: nowrap; box-shadow: var(--shadow); z-index: 2; pointer-events: none; }
-  .tip span { opacity: 0.75; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
-  .col:first-child .tip { left: 0; transform: none; }
-  .col:last-child .tip { left: auto; right: 0; transform: none; }
-  .x { position: absolute; bottom: -22px; left: 0; right: 0; text-align: center; font-size: 10.5px; color: var(--text-3); }
-  .col.on .x { color: var(--text); font-weight: 600; }
-
-  /* attention */
-  .attention { grid-column: 1 / 4; }
-  .ah { display: flex; align-items: baseline; gap: 6px; margin-bottom: 10px; }
-  .arow { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; text-align: left; padding: 7px 0; color: var(--text); }
-  .arow:hover b { text-decoration: underline; }
-  .aic { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; }
-  .aic.bad { background: var(--bad-soft); color: var(--bad); } .aic.warn { background: var(--warn-soft); color: var(--warn); }
-  .at { display: grid; min-width: 0; line-height: 1.35; }
-  .at b { font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .more { margin-top: 4px; }
-
-  /* performance */
-  .perf { grid-column: 4 / 7; }
-  .perf p { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
-  .line { width: 100%; height: auto; margin-top: 12px; overflow: visible; }
-  .sgl { fill: none; stroke: var(--accent-mark); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-  .cgl { fill: none; stroke: var(--bar); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-  .line circle { fill: var(--accent-mark); stroke: var(--surface); stroke-width: 2; }
-
-  /* course list */
-  .list { grid-column: 1 / 13; }
-  .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-  .crow { display: flex; gap: 12px; align-items: start; text-align: left; padding: 14px; border-radius: var(--r); border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
-  .crow:hover { border-color: var(--border-strong); }
-  .ico { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
-  .ico.lab { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); }
-  .ct { flex: 1; display: grid; gap: 6px; min-width: 0; }
-  .t1 { display: flex; justify-content: space-between; gap: 8px; }
-  .t1 b { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .gstar { font-size: 12px; font-weight: 600; color: var(--text-2); flex: none; }
-  .sub { margin-top: -6px; }
-  .meta { display: flex; justify-content: space-between; align-items: center; }
-
-  @media (max-width: 1200px) {
-    .hero { grid-column: 1 / 9; } .miss { grid-column: 9 / 13; }
-    .side { grid-column: 1 / 13; grid-template-columns: 1fr 1fr; grid-template-rows: auto; } .strip { grid-column: 1 / 13; }
-    .chart { grid-column: 1 / 13; grid-row: auto; }
-    .attention, .perf { grid-column: span 6; }
-  }
+  /* the semester in one line, split by hairlines */
+  .glance { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1.4fr) auto; margin-bottom: 16px; border-block: 1px solid var(--border-strong); }
+  .glance button { display: grid; align-content: start; gap: 1px; min-height: 56px; padding: 9px 20px; border: 0; background: none; text-align: left; }
+  .glance button + button { border-left: 1px solid var(--border-strong); }
+  .glance button:first-child { padding-left: 6px; }
+  .glance .k { font-size: var(--fs-sm); color: var(--text-3); }
+  .glance b { font-size: var(--fs-md); line-height: 1.35; }
+  .glance button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  .act { align-self: start; }
   @media (max-width: 760px) {
-    .bento { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    .hero, .miss, .side, .strip, .chart, .attention, .perf, .list { grid-column: 1 / -1; }
-    .hero { flex-direction: column-reverse; }
-    .rail { grid-auto-flow: column; justify-content: start; align-items: center; }
-    .ring { width: 60px; height: 60px; }
-    .hero-stats b { font-size: 17px; }
-    .hero-stats div { padding: 10px; }
-    .hero-main { width: 100%; }
-    .card { padding: 16px; }
-    .cgrid { grid-template-columns: minmax(0, 1fr); }
-    .side { grid-template-columns: minmax(0, 1fr); }
+    .glance { grid-template-columns: auto minmax(0, 1fr); }
+    .glance button { padding: 9px 12px; }
+    .glance button:nth-child(odd) { padding-left: 6px; border-left: 0; }
+    .glance button:nth-child(4) { grid-column: 1; grid-row: 2; padding-left: 6px; border-left: 0; }
+    .glance button:nth-child(3) { grid-column: 2; grid-row: 2; padding-left: 12px; border-left: 1px solid var(--border-strong); }
+    .glance button:nth-child(n + 3) { border-top: 1px solid var(--border-strong); }
   }
+
+  /* ── carousel ── */
+  .mhead { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; }
+  .sem { color: var(--text-2); margin-right: auto; padding-left: 4px; }
+  .mhead select { margin-right: auto; }
+  .pos { color: var(--text-3); font-size: var(--fs-sm); margin-right: 4px; white-space: nowrap; }
+  @media (max-width: 480px) { .pos { display: none; } }
+  /* the arrows point the way the cards travel: sideways in a row, up and down in a column */
+  .turn { display: grid; transform: rotate(-90deg); }
+  .stage { --axis: x; --gap: 12px; position: relative; overflow: hidden; }
+  .course { position: absolute; top: 12px; left: 50%; width: 84%; display: grid; gap: 14px; padding: var(--pad); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-sm); user-select: none; -webkit-user-select: none;
+    transition: box-shadow 0.25s ease-out, border-color 0.25s ease-out, background-color 0.25s ease-out, color 0.25s ease-out; }
+  .course[aria-selected='true'] { background: var(--inv); border-color: transparent; color: var(--inv-text); box-shadow: var(--shadow-card);
+    --text: var(--inv-text); --text-2: var(--inv-text-2); --text-3: var(--inv-text-2); --border: var(--inv-line); --good: var(--inv-good); --warn: var(--inv-warn); --bad: var(--inv-bad); }
+  /* the card in focus points at what it controls: down to the panels on a phone, out to both sides on a wide screen */
+  .course::before, .course::after { content: ''; position: absolute; z-index: -1; width: 24px; height: 24px; border-radius: calc(var(--r-xs) / 2); background: var(--inv); rotate: 45deg; opacity: 0; transition: opacity 0.2s ease-out; }
+  .course::after { left: calc(50% - 12px); bottom: -10px; }
+  .course::before { display: none; }
+  .course[aria-selected='true']::before, .course[aria-selected='true']::after { opacity: 1; }
+  .course:not([aria-selected='true']):hover { border-color: var(--border-strong); }
+  .course:focus-visible { outline-offset: 3px; }
+  .ctop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .code { font-size: var(--fs-md); font-weight: 600; }
+  .sec { font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; }
+  .course h3 { font-size: var(--fs-lg); font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; }
+  .note { padding-top: 14px; border-top: 1px solid var(--border); color: var(--text-2); line-height: 1.4; }
+  .note .state.new { color: var(--text); }
+
+  /* ── side panels ── */
+  .panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: var(--pad); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-card); }
+  /* the panel's name, then the course it shows (the code on the card in focus), then the way to the full page */
+  .phead { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+  .who { margin: 0 auto 0 0; color: var(--text-2); font-size: var(--fs-md); }
+  /* the figures behind the big number: a recessed foot across the panel, so the chart and the number are read first */
+  .base { margin: 2px calc(var(--pad) * -1) calc(var(--pad) * -1); padding: 14px var(--pad) var(--pad); border-top: 1px solid var(--border); border-radius: 0 0 calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px); background: var(--surface-2); }
+  .base .cells + .next { margin-top: 12px; }
+  .panel .cells > div { padding-inline: 10px; }
+  .panel .cells > div:first-child { padding-left: 0; }
+  .panel .cells > div:last-child { padding-right: 0; }
+  .big { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 12px; }
+  .panel .big { margin-top: auto; }
+  /* the one number a panel is about: big and close-set, as in the reference */
+  .big > b { font-size: var(--fs-display); font-weight: 500; letter-spacing: -0.055em; line-height: 0.92; margin-left: -0.04em; }
+  .than { display: grid; margin: 0; padding-bottom: 3px; line-height: 1.35; color: var(--text-2); }
+
+
+  /* marks chart: hatched bars with rounded ends; the chosen one turns solid */
+  .plot { position: relative; flex: 1 1 auto; min-height: 128px; }
+  /* one group per kind of work: its bars stand on one line with its name under it, and a clear gap parts it from the next */
+  .bars { position: absolute; inset: 34px 0 0; display: flex; gap: 24px; }
+  .kind { flex: var(--n) 1 0; min-width: min-content; max-width: calc(var(--n) * 58px); display: flex; flex-direction: column; }
+  .set { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; padding-bottom: 20px; }
+  .named .set { border-bottom: 1px solid var(--border-strong); }
+  .kname { padding-top: 2px; font-size: var(--fs-xs); font-weight: 500; line-height: 16px; text-align: center; white-space: nowrap; color: var(--text-2); }
+  .bar { position: relative; height: 100%; padding: 0; border: 0; border-radius: var(--r); background: none; cursor: pointer; }
+  .bar::after { content: ''; position: absolute; inset: 0 -3px; }
+  .bar:focus-visible { outline-offset: 3px; }
+  .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--hatch);
+    background: repeating-linear-gradient(135deg, var(--hatch) 0 1px, transparent 1px 7px); transition: background-color 0.15s ease-out; }
+  .bar:not(.on):hover .fill { box-shadow: inset 0 0 0 1.5px var(--text-3); }
+  .bar.on .fill { background: var(--text); box-shadow: none; }
+  .x { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%); font-size: var(--fs-xs); line-height: 16px; color: var(--text-3); white-space: nowrap; }
+  .bar.on .x { color: var(--text); font-weight: 600; }
+  .tip { position: absolute; z-index: 3; margin: 0; padding: 4px 10px; border-radius: var(--r); background: var(--tip-bg); color: var(--tip-text); font-size: var(--fs-xs); line-height: 1.5; text-align: left; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none; }
+  .plot > .tip { top: 0; display: flex; align-items: center; gap: 6px; }
+  .tip b { font-weight: 600; }
+  .tip span { color: var(--tip-text-2); }
+  .plot > .tip.plain { left: 0; padding: 0; background: none; box-shadow: none; color: var(--text-2); font-size: var(--fs-sm); }
+
+  /* attendance: a dot per class in rows by month. The dots take the size that fits both the row and the height */
+  .strip { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; margin: 0; }
+  .months { container-type: size; flex: 1; min-height: calc(var(--rows) * 18px); max-height: calc(var(--rows) * 34px); display: flex; flex-direction: column; justify-content: space-between; }
+  .month { --d: min(24px, 100cqh / var(--rows) - 4px, (100cqw - 88px) / var(--most) - 4px); display: grid; grid-template-columns: 32px 1fr 52px; align-items: center; font-size: var(--fs-sm); line-height: 1; }
+  .mname { color: var(--text-2); }
+  .mcount { color: var(--text-3); text-align: right; }
+  .dots { display: flex; }
+  .day { position: relative; padding: 2px; }
+  .dot { display: grid; place-items: center; width: var(--d); height: var(--d); border-radius: 50%; background: var(--text-3); color: var(--surface); }
+  .dot.miss { background: var(--bad-fill); }
+  .dot > :global(svg) { width: 52%; height: 52%; }
+  .day.on .dot { outline: 2px solid var(--text); outline-offset: 1px; }
+  .day .tip { bottom: calc(100% + 4px); left: 0; display: grid; }
+  .day .tip.flip { left: auto; right: 0; }
+  .day .tip.under { bottom: auto; top: calc(100% + 4px); }
+  figcaption { --d: 14px; display: flex; gap: 16px; font-size: var(--fs-sm); color: var(--text-2); }
+  figcaption > span { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* what's next: rows that open the date sheet or the timetable */
+  .next { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+  .next li + li { border-top: 1px solid var(--border); }
+  .next button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 52px; padding: 8px 0 0; border: 0; background: none; text-align: left; }
+  .txt { display: grid; line-height: 1.35; }
+  .next .k { color: var(--text-3); font-size: var(--fs-sm); }
+  .next .v { font-weight: 500; }
+  .next button > :global(svg) { color: var(--text-3); }
+  .next button:hover .v { text-decoration: underline; text-underline-offset: 3px; }
+
+  @container (max-width: 639px) {
+    .plot { flex: none; height: 220px; }
+    .strip { flex: none; } .months { flex: none; height: calc(var(--rows) * 30px); }
+  }
+  @container (min-width: 640px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'mid mid' 'marks att'; }
+    .course { width: min(56%, 440px); }
+  }
+  @container (min-width: 960px) {
+    .grid { column-gap: 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) minmax(0, 0.96fr); grid-template-areas: 'marks mid att'; grid-template-rows: var(--fold); }
+    /* the chart and the strip give way, so moving between courses never changes the board's height */
+    .panel { min-height: 0; overflow-y: auto; }
+    .marks .cells { min-height: 62px; }
+    .mid { padding-top: calc(var(--pad) - 4px); }
+    /* the cards melt into the page at the top and bottom of the scroll area: they fade out, and a light blur grows
+       toward the edge. The fade ends before the card in focus */
+    .viewport { --edge: min(84px, 17%); position: relative; flex: 1; min-height: 0; margin-inline: -20px; /* room for the pointers and the shadow */
+      -webkit-mask-image: linear-gradient(transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent);
+      mask-image: linear-gradient(transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent); }
+    :global([data-glass='on']) .viewport::before, :global([data-glass='on']) .viewport::after { content: ''; position: absolute; z-index: 30; left: 0; right: 0; height: var(--edge); pointer-events: none;
+      --soft: blur(min(calc(var(--glass-blur) * 0.35), 8px)); -webkit-backdrop-filter: var(--soft); backdrop-filter: var(--soft); }
+    .viewport::before { top: 0; -webkit-mask-image: linear-gradient(#000 25%, transparent); mask-image: linear-gradient(#000 25%, transparent); }
+    .viewport::after { bottom: 0; -webkit-mask-image: linear-gradient(transparent, #000 75%); mask-image: linear-gradient(transparent, #000 75%); }
+    .stage { --axis: y; position: absolute; inset: 0; }
+    .course { top: 50%; left: 22px; right: 22px; width: auto; }
+    .course[aria-selected='true'] { box-shadow: var(--shadow-lift); }
+    .course::before, .course::after { display: block; top: calc(50% - 12px); bottom: auto; }
+    .course::before { left: -10px; } .course::after { left: auto; right: -10px; }
+    .turn { transform: none; }
+  }
+  /* small laptops: the big number leaves room for what it is measured against */
+  @container (min-width: 960px) and (max-width: 1040px) { .big { --fs-display: 64px; column-gap: 8px; } }
 </style>

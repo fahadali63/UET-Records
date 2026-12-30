@@ -25,12 +25,12 @@ export async function drawPoster(kind: PosterKind, size: PosterSize, plan: Plan,
   let rows: Row[], lead: string, big: string, note: string;
   if (kind === 'week') {
     const days = week(plan.courses), n = days.flat().length, off = days.slice(0, 5).flatMap((d, i) => (d.length ? [] : [DAYS[i]]));
-    rows = days.map((d, i) => ({ label: DAYS[i], cards: d.map(m => card(m.course.title, [m.room, m.course.teacher].filter(Boolean).join(' · ') || m.course.code, clock(m.start, false), isLab(m.course.code, m.course.title), m.clash)) })).filter((r, i) => i < 5 || r.cards.length);
+    rows = days.map((d, i) => ({ label: DAYS[i], cards: d.map(m => card(m.course.title, [m.room, m.course.teacher].filter(Boolean).join(' · ') || (m.course.code === m.course.title ? '' : m.course.code), clock(m.start, false), isLab(m.course.code, m.course.title), m.clash)) })).filter((r, i) => i < 5 || r.cards.length);
     [lead, big] = ['Your week in', `${n} class${n === 1 ? '' : 'es'}`];
     note = off.length ? `${off.join(' and ')} off.` : 'Classes every weekday.';
   } else {
     const days = examDays(plan.exams), n = plan.exams.length;
-    rows = days.map(d => ({ label: shortDate(d.date), cards: d.exams.map(e => card(e.title || e.code, [e.code, e.kind, e.room].filter(Boolean).join(' · '), clock(e.start), false, e.clash)) }));
+    rows = days.map(d => ({ label: shortDate(d.date), cards: d.exams.map(e => card(e.title || e.code, [e.code === e.title ? '' : e.code, e.kind, e.room].filter(Boolean).join(' · '), clock(e.start), false, e.clash)) }));
     [lead, big] = ['Your exams in', `${n} paper${n === 1 ? '' : 's'}`];
     note = days.length ? `${localDate(days[0].date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })} to ${localDate(days.at(-1)!.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : '';
   }

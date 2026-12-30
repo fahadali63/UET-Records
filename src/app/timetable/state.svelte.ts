@@ -1,4 +1,5 @@
 /** The student's timetable, saved in this browser per roll number and semester. */
+import { isFor } from '../../core/timetable/match';
 import { codeKey, examKey, type ClassCourse, type Exam, type Plan } from '../../core/timetable/types';
 import { mergePlan } from '../../core/timetable/plan';
 import { isPlans } from '../../core/validate';
@@ -25,9 +26,8 @@ class Timetable {
   get unexamined() { return this.missing(this.exams); }
   /** Every course the student is known to take, for matching an imported sheet. */
   get mine() { return ui.coursesOf(this.semester).map(({ code, title, section }) => ({ code, title, section })).concat(this.missing(ui.coursesOf(this.semester), this.courses)); }
-  private missing(have: { code: string }[], from: { code: string; title: string; section: string }[] = ui.coursesOf(this.semester)) {
-    const keys = new Set(have.map(c => codeKey(c.code)));
-    return from.filter(c => !keys.has(codeKey(c.code)));
+  private missing(have: { code: string; title: string }[], from: { code: string; title: string; section: string }[] = ui.coursesOf(this.semester)) {
+    return from.filter(c => !have.some(h => isFor(h, c)));
   }
 
   private save(plan: Plan) { plans[this.key] = plan; write(KEY, $state.snapshot(plans)); }

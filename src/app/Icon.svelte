@@ -1,13 +1,33 @@
-<script lang="ts">
-  // Lucide icons (lucide.dev), by the names the app uses.
-  import { ArrowDown, ArrowUp, Bell, BookOpen, CalendarCheck, ChartColumn, ChevronDown, ChevronRight, CircleCheck, Clock, Download, GraduationCap, Image, Plus, CalendarDays, CircleHelp, CircleX, FileText, FlaskConical, House, Menu, Monitor, Moon, Plug, Search, Settings, Sun, TrendingUp, TriangleAlert, Upload, X } from '@lucide/svelte';
-  let { name, size = 16 }: { name: string; size?: number } = $props();
-  const ICONS: Record<string, typeof X> = {
-    home: House, marks: FileText, calendar: CalendarCheck, chart: ChartColumn, pulse: TrendingUp, bell: Bell, settings: Settings, help: CircleHelp,
-    search: Search, menu: Menu, sun: Sun, moon: Moon, monitor: Monitor, chevron: ChevronRight, down: ChevronDown, ok: CircleCheck, alert: TriangleAlert,
-    stop: CircleX, up: ArrowUp, dn: ArrowDown, book: BookOpen, flask: FlaskConical, plug: Plug, upload: Upload, x: X, plus: Plus, clock: Clock, download: Download, image: Image, week: CalendarDays, exam: GraduationCap
-  };
-  const Glyph = $derived(ICONS[name]);
+<script lang="ts" module>
+  // Phosphor icons (MIT): solid shapes for places and settings, bold strokes for arrows, search and close.
+  // Only the files imported here are bundled. An icon earns its place by pointing (arrows, close, search) or by
+  // marking a place in the navigation; never beside a status or inside a coloured disc.
+  import home from '@phosphor-icons/core/fill/house-simple-fill.svg?raw';
+  import marks from '@phosphor-icons/core/fill/exam-fill.svg?raw';
+  import calendar from '@phosphor-icons/core/fill/calendar-check-fill.svg?raw';
+  import gpa from '@phosphor-icons/core/fill/graduation-cap-fill.svg?raw';
+  import timetable from '@phosphor-icons/core/fill/table-fill.svg?raw';
+  import sheet from '@phosphor-icons/core/fill/clipboard-text-fill.svg?raw';
+  import bell from '@phosphor-icons/core/fill/bell-fill.svg?raw';
+  import settings from '@phosphor-icons/core/fill/sliders-horizontal-fill.svg?raw';
+  import help from '@phosphor-icons/core/fill/lifebuoy-fill.svg?raw';
+  import sun from '@phosphor-icons/core/fill/sun-fill.svg?raw';
+  import moon from '@phosphor-icons/core/fill/moon-fill.svg?raw';
+  import more from '@phosphor-icons/core/bold/dots-three-bold.svg?raw';
+  import search from '@phosphor-icons/core/bold/magnifying-glass-bold.svg?raw';
+  import x from '@phosphor-icons/core/bold/x-bold.svg?raw';
+  import open from '@phosphor-icons/core/bold/arrow-up-right-bold.svg?raw';
+  import up from '@phosphor-icons/core/bold/arrow-up-bold.svg?raw';
+  import dn from '@phosphor-icons/core/bold/arrow-down-bold.svg?raw';
+  import down from '@phosphor-icons/core/bold/caret-down-bold.svg?raw';
+  import chevron from '@phosphor-icons/core/bold/caret-right-bold.svg?raw';
+  const raw = { home, marks, calendar, gpa, timetable, sheet, bell, settings, help, sun, moon, more, search, x, open, up, dn, down, chevron };
+  export type IconName = keyof typeof raw;
+  const ICONS = Object.fromEntries(Object.entries(raw).map(([k, svg]) => [k, svg.replace(/^<svg[^>]*>|<\/svg>\s*$/g, '')])) as Record<IconName, string>;
 </script>
 
-<Glyph {size} strokeWidth={1.8} aria-hidden="true" />
+<script lang="ts">
+  let { name, size = 16 }: { name: IconName; size?: number } = $props();
+</script>
+
+<svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">{@html ICONS[name]}</svg>

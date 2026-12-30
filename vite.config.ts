@@ -1,10 +1,32 @@
 import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
+import type { Plugin } from 'vite';
+import { readFileSync } from 'node:fs';
+
+/** Tesseract's own files at fixed addresses, because its worker looks for them by name. */
+const OCR: Record<string, string> = {
+  'worker.min.js': 'tesseract.js/dist/worker.min.js',
+  'tesseract-core-simd-lstm.wasm.js': 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+  'eng.traineddata.gz': '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'
+};
+const ocr: Plugin = {
+  name: 'ocr-files',
+  configureServer(server) {
+    server.middlewares.use('/ocr/', (req, res, next) => {
+      const name = (req.url ?? '').replace(/^\/|\?.*$/g, '');
+      if (!(name in OCR)) return next();
+      res.setHeader('Content-Type', name.endsWith('.js') ? 'text/javascript' : 'application/octet-stream');
+      res.end(readFileSync('node_modules/' + OCR[name]));
+    });
+  },
+  generateBundle() { for (const [name, from] of Object.entries(OCR)) this.emitFile({ type: 'asset', fileName: 'ocr/' + name, source: readFileSync('node_modules/' + from) }); }
+};
 
 export default defineConfig({
   plugins: [
     svelte(),
+    ocr,
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'script-defer', // an external file: the site's CSP blocks inline scripts
@@ -17,8 +39,9 @@ export default defineConfig({
           { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['**/pdf*'], // 1.8 MB that only PDF imports need: kept after the first use instead
-        runtimeCaching: [{ urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/pdf/.test(url.pathname), handler: 'CacheFirst', options: { cacheName: 'pdf-reader', expiration: { maxEntries: 6 } } }],
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['**/pdf*', '**/ocr/**'], // big files that only some imports need: kept after the first use instead
+        runtimeCaching: [{ urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/pdf/.test(url.pathname), handler: 'CacheFirst', options: { cacheName: 'pdf-reader', expiration: { maxEntries: 6 } } },
+          { urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/ocr/'), handler: 'StaleWhileRevalidate', options: { cacheName: 'picture-reader', expiration: { maxEntries: 6 } } }],
         navigateFallbackDenylist: [/\.zip$/] }
     })
   ],

@@ -2,11 +2,14 @@
  * Reads classes and exams from a list-style sheet (Excel or CSV): one header row, then one row per class or paper.
  * Columns are found by their heading, not their position. Rows that cannot be read are reported, never guessed.
  */
+import { byTitle, type Known } from './match';
 import { DAYS, codeKey, type ClassCourse, type Exam, type Plan, type Slot } from './types';
 
 export type Cell = string | number | boolean | Date | null | undefined;
 export interface Sheet { name: string; rows: Cell[][] }
-export interface Parsed extends Plan { problems: string[] }
+/** openEnded: exams whose sheet gives only a starting time, so their end is `paper` minutes later. */
+export interface Parsed extends Plan { problems: string[]; openEnded: number }
+export const PAPER = 120;
 
 const norm = (v: Cell) => (v == null || v instanceof Date ? '' : String(v)).replace(/\s+/g, ' ').trim();
 
@@ -17,7 +20,7 @@ const HEADS: Record<Head, RegExp> = {
   teacher: /^(teacher|instructor|faculty|lecturer)(\s*name)?$/,
   kind: /^(exam|exam\s*type|type)$/,
   day: /^days?(\s*1)?$/,
-  date: /^(exam\s*)?date$/,
+  date: /^(exam\s*)?date(\s*(\/|&|and)\s*day)?$|^day\s*(\/|&|and)\s*date$/,
   time: /^(time|timing|timings|slot|time\s*slot)(\s*1)?$/,
   start: /^(start|starts|from|start\s*time)$/,
   end: /^(end|ends|to|end\s*time|till)$/,
@@ -57,7 +60,7 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 export function parseDate(v: Cell): string | null {
   if (v instanceof Date) return isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
   if (typeof v === 'number') return v > 40000 && v < 60000 ? new Date(Math.round((Math.floor(v) - 25569) * 86_400_000)).toISOString().slice(0, 10) : null;
-  const s = norm(v).replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*[\s,.-]*/i, '');
+  const s = norm(v).replace(/^\(?(mon|tue|wed|thu|fri|sat|sun)[a-z]*\)?[\s,.-]*/i, '').replace(/[\s,.(-]*\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\)?$/i, '');
   let y = 0, m = 0, d = 0, x: RegExpMatchArray | null;
   const month = (t: string) => MONTHS.indexOf(t.slice(0, 3).toLowerCase()) + 1;
   if ((x = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) [y, m, d] = [+x[1], +x[2], +x[3]];
@@ -91,13 +94,16 @@ export function columns(row: Cell[]): Cols {
   return cols;
 }
 
-export function parseSheets(sheets: Sheet[], defaultKind = ''): Parsed {
-  const out: Parsed = { courses: [], exams: [], problems: [] };
+/** A list needs a course (its code, or at least its title) and a day or a date. */
+export const isList = (row: Cell[]) => { const c = columns(row); return (c.code !== undefined || c.title !== undefined) && (c.date !== undefined || c.day !== undefined); };
+
+export function parseSheets(sheets: Sheet[], defaultKind = '', known: Known[] = [], paper = PAPER): Parsed {
+  const out: Parsed = { courses: [], exams: [], problems: [], openEnded: 0 };
   const byKey = new Map<string, ClassCourse>();
   let headers = 0;
 
   for (const { name, rows } of sheets) {
-    const h = rows.slice(0, 20).findIndex(r => { const c = columns(r); return c.code !== undefined && (c.date !== undefined || c.day !== undefined); });
+    const h = rows.slice(0, 20).findIndex(isList);
     if (h < 0) continue;
     headers++;
     const c = columns(rows[h]);
@@ -123,15 +129,20 @@ export function parseSheets(sheets: Sheet[], defaultKind = ''): Parsed {
         const end = parseTime(at('end')), dur = parseInt(norm(at('duration')), 10);
         if (start !== null && end !== null) return end > start ? [start, end] : null;
         if (start !== null && dur > 0) return [start, start + dur];
-        return parseRange(cell);
+        const range = parseRange(cell);
+        if (range || start === null || !isExams) return range;
+        out.openEnded++;
+        return [start, start + paper];
       };
 
-      const code = norm(at('code'));
+      const title = norm(at('title'));
+      // Without a code, the title finds the student's LMS course; otherwise the title itself tells the course apart.
+      const code = c.code !== undefined ? norm(at('code')) : title && (byTitle(title, known, /\b(lab|practical)\b|\(\s*pr?\s*\)/i.test(title))?.code ?? title);
       const hasTime = [at('time'), at('start')].some(v => v instanceof Date || norm(v));
       if (code) {
-        const s = splitCode(code);
+        const s = splitCode(code) ?? (c.code === undefined ? { code, title } : null);
         if (!s) { if (hasTime) bad(`"${code}" is not a course code`); last = null; return; }
-        last = { code: s.code, title: norm(at('title')) || s.title, section: norm(at('section')), teacher: norm(at('teacher')) };
+        last = { code: s.code, title: title || s.title, section: norm(at('section')), teacher: norm(at('teacher')) };
       } else if (!hasTime || !last) return; // a heading between rows
       const cur = last!;
 
@@ -162,7 +173,7 @@ export function parseSheets(sheets: Sheet[], defaultKind = ''): Parsed {
       }
     });
   }
-  if (!headers) out.problems.push('No list found. The sheet needs a heading row with Code and Day (classes) or Code and Date (exams).');
+  if (!headers) out.problems.push('No list found. The sheet needs a heading row with Code or Subject, and Day (classes) or Date (exams).');
   return out;
 }
 

@@ -3,16 +3,18 @@
  * Works from the table's own lines, so a lab cell merged over three periods gets all three. Pages without lines are
  * reported, not guessed. Two layouts: a grid (days against times, either way round) and a list with a heading row.
  */
-import { columns, parseDays, parseRange, parseSheets, parseTime, type Cell, type Parsed } from './parse';
-import { codeKey, type ClassCourse, type Slot } from './types';
+import { isList, parseDays, parseRange, parseSheets, parseTime, PAPER, type Cell, type Parsed } from './parse';
+import { byTitle, likeness, type Known } from './match';
+import { clock } from './plan';
+import { DAYS, codeKey, type ClassCourse, type Exam, type Slot } from './types';
 import type { Line, Page, Word } from './pdfPage';
 
 interface Box { x0: number; y0: number; x1: number; y1: number; text: string }
-export interface Known { code: string; title: string; section: string }
 /** What the headings around a table say it is for. */
 export interface Group { section: string; semester: number | null; session: number | null; term: string }
 export interface PdfCourse extends ClassCourse { group: Group }
-export interface PdfParsed extends Omit<Parsed, 'courses'> { courses: PdfCourse[] }
+export interface PdfExam extends Exam { group: Group }
+export interface PdfParsed extends Omit<Parsed, 'courses' | 'exams'> { courses: PdfCourse[]; exams: PdfExam[] }
 
 const cx = (b: Box | Word) => (b.x0 + b.x1) / 2, cy = (b: Box | Word) => (b.y0 + b.y1) / 2;
 const PAD = 2;
@@ -54,12 +56,14 @@ function semesterNumber(t: string): number | null {
   const n = String.raw`([1-8]|viii|vii|vi|iv|v|iii|ii|i)`;
   const m = t.match(new RegExp(String.raw`\b${n}\s*(?:st|nd|rd|th)?[\s-]*sem(?:ester)?\b`, 'i')) ?? t.match(new RegExp(String.raw`\bsem(?:ester)?\s*[-:.#]?\s*${n}\b`, 'i'));
   if (m) return +m[1] || ROMAN.indexOf(m[1].toLowerCase()) + 1;
+  const bare = t.match(/(?:^|· )([1-8])(?:st|nd|rd|th)(?= ·|$)/i); // a row label under a "Semester" heading
+  if (bare) return +bare[1];
   const w = t.match(new RegExp(String.raw`\b(${WORDS.join('|')})\s+sem(?:ester)?\b`, 'i'));
   return w ? WORDS.indexOf(w[1].toLowerCase()) + 1 : null;
 }
 const sectionIn = (t: string) => t.match(/\bsec(?:tion)?\b\s*[-:.]?\s*["'(]?([A-Z]\d?)\b/i)?.[1].toUpperCase() ?? '';
 function heading(t: string): Group {
-  const term = t.match(/\b(fall|spring|summer)\b[\s,-]*(20\d\d)\b/i);
+  const term = t.match(/\b(fall|spring|summer)\b(?:\s+sem(?:ester)?\b)?[\s,-]*(20\d\d)\b/i);
   return {
     section: sectionIn(t), semester: semesterNumber(t),
     session: +(t.match(/\b(?:session|batch|entry)\s*[-:.]?\s*(20\d\d)\b/i)?.[1] ?? t.match(/\b(20\d\d)[\s-]*(?:session|batch|entry)\b/i)?.[1] ?? 0) || null,
@@ -89,18 +93,35 @@ const NOT_CODES = /^(ROOM|RM|LAB|CR|LH|LT|HALL|SEC|BLOCK|FALL|TO|AND|FLOOR|GF|FF
 const CODE = /\b([A-Za-z]{2,5})\s?[-–]?\s?(\d{3})\s?(L?)\b/g;
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+/** "Estate Management (Th) MA": the title, whether it is the practical, and who teaches it. */
+function marked(text: string): { title: string; lab: boolean; teacher: string } | null {
+  const m = text.match(/^(.*?)\s*[([{]\s*(T[hn]?[il!1]?|[PF][rt]?)\s*[)\]}]?(?=[\s_.,)]|$)\s*[_.,]*\s*(.*)$/i);
+  const title = m?.[1].replace(/^[^A-Za-z]+|[^A-Za-z0-9)]+$/g, '') ?? '';
+  return m && /[A-Za-z]{4}/.test(title) ? { title, lab: /^[pf]/i.test(m[2]), teacher: m[3].replace(CODE, ' ').replace(/^[\s_.|-]+|[\s_.|-]+$/g, '').replace(/[\s_]+/g, ' ') } : null;
+}
+
 /** The LMS code for a course written as "CE-305 (Lab)", or only by its title. */
-function coursesIn(text: string, known: Known[]): { code: string; title: string }[] {
-  const lab = /\b(lab|laboratory|practical)\b|\(\s*[lp]\s*\)/i.test(text.replace(/\blab\s*[-#]?\s*\d+/gi, '')); // "Lab 2" alone is a room
+interface Found { code: string; title: string; teacher?: string }
+function coursesIn(raw: string, known: Known[]): Found[] {
+  const text = raw.replace(/_+/g, ' '); // "(Th)_MA-153_MD"
+  const mark = marked(text);
+  const lab = mark ? mark.lab : /\b(lab|laboratory|practical)\b|\(\s*[lp]\s*\)/i.test(text.replace(/\blab\s*[-#]?\s*\d+/gi, '')); // "Lab 2" alone is a room
   const find = (code: string) => known.find(k => codeKey(k.code) === codeKey(code));
-  const out = new Map<string, { code: string; title: string }>();
+  const out = new Map<string, Found>();
   for (const m of text.matchAll(CODE)) {
     const code = `${m[1]}-${m[2]}${m[3].toUpperCase()}`;
     const hit = (lab && !m[3] ? find(code + 'L') : undefined) ?? find(code);
     if (!hit && NOT_CODES.test(m[1])) continue;
-    out.set(codeKey(hit?.code ?? code), { code: hit?.code ?? code, title: hit?.title ?? '' });
+    out.set(codeKey(hit?.code ?? code), { code: hit?.code ?? code, title: hit?.title ?? mark?.title ?? '', teacher: mark?.teacher });
   }
   if (out.size) return [...out.values()];
+  if (mark) {
+    const hit = byTitle(mark.title, known, lab);
+    // Not one of the student's LMS courses: offered under its title, for them to pick.
+    return [hit ? { code: hit.code, title: hit.title, teacher: mark.teacher } : { code: mark.title + (lab ? ' (Pr)' : ''), title: mark.title + (lab ? ' (Pr)' : ''), teacher: mark.teacher }];
+  }
+  const whole = byTitle(text.replace(/[_\s]+ISD\b.*$/i, ''), known, lab);
+  if (whole) return [{ code: whole.code, title: whole.title }];
   const t = ` ${flat(text)} `;
   const named = known.filter(k => flat(k.title).length > 3 && t.includes(` ${flat(k.title)} `));
   const longest = Math.max(0, ...named.map(k => flat(k.title).length)), best = named.filter(k => flat(k.title).length === longest);
@@ -130,11 +151,16 @@ function rowsOf<T extends { box: Box }>(marks: T[], mid: (b: Box) => number, min
   return rows.filter(r => r.length >= min);
 }
 
-function readGrids(cells: Box[], loose: Word[], known: Known[], out: PdfParsed): boolean {
+function readGrids(cells: Box[], loose: Word[], known: Known[], out: PdfParsed, scan = false): boolean {
   const times = cells.flatMap(box => { const t = timeOf(box.text); return t ? [{ box, start: t[0], end: t[1] }] : []; });
   const days = cells.flatMap(box => { const day = isDay(box); return day >= 0 ? [{ box, day }] : []; });
   // Usual way: times across the top, days down the side. Otherwise days across the top.
   const across = rowsOf(times, cy, 3), down = across.length ? [] : rowsOf(days, cy, 3);
+  fillDays(days, cells);
+  // A scan's small print is too uncertain to put a name to someone's initials.
+  const names = scan ? new Map<string, string>() : initials(readText(loose) + ' ' + cells.map(c => c.text).join(' '));
+  const teacher = (t = '') => names.get(t) ?? (scan ? t.match(/^[A-Z][A-Z/][\w/.]*(?: [A-Z(][\w./()]*)*/)?.[0] ?? '' : t);
+  const styled = scan || cells.some(c => marked(c.text)); // cells written as "Title (Th) Teacher"
   const heads = across.length ? across.map(r => r[0].box) : down.map(r => r[0].box);
   if (!heads.length || !days.length || !times.length) return false;
 
@@ -152,6 +178,7 @@ function readGrids(cells: Box[], loose: Word[], known: Known[], out: PdfParsed):
     // Headings with only a start time run until the next one.
     const step = timeMarks.length > 1 ? timeMarks[1].start - timeMarks[0].start : 60;
     const slots = timeMarks.map((t, i) => ({ box: t.box, start: t.start, end: t.end ?? timeMarks[i + 1]?.start ?? t.start + step }));
+    if (across.length) fillGaps(slots, Math.max(...dayMarks.map(d => d.box.x1)), out);
     // The next table's title sits between this table's last row and its own header.
     const last = Math.max(...(across.length ? dayMarks : timeMarks).map(m => m.box.y1));
     bottom = last;
@@ -161,26 +188,73 @@ function readGrids(cells: Box[], loose: Word[], known: Known[], out: PdfParsed):
     for (const b of cells) {
       if (!below(b) || cy(b) > last || cx(b) < left) continue;
       const found = coursesIn(b.text, known);
-      if (!found.length) continue;
       const inX = (m: { box: Box }) => cx(m.box) > b.x0 && cx(m.box) < b.x1 || cx(b) > m.box.x0 && cx(b) < m.box.x1;
       const inY = (m: { box: Box }) => cy(m.box) > b.y0 && cy(m.box) < b.y1 || cy(b) > m.box.y0 && cy(b) < m.box.y1;
       const ts = slots.filter(across.length ? inX : inY), ds = dayMarks.filter(across.length ? inY : inX);
+      const placed = heading(labels.filter(l => cy(b) > l.y0 && cy(b) < l.y1).map(l => l.text).join(' · ')).semester;
+      const where = [placed ? `semester ${placed}` : '', ds.length ? DAYS[ds[0].day] : '', ts.length ? clock(Math.min(...ts.map(t => t.start))) : ''].filter(Boolean).join(', ');
+      if (!found.length) {
+        // Say what was left out, but not free periods or the squiggles a scan makes of Arabic.
+        if (styled && ts.length && ds.length && /[a-z]{5}/i.test(b.text) && !/guidance|tut[oa]r|student|seminar|break|lunch|prayer|jum/i.test(b.text)) out.problems.push(`${where}: “${b.text.slice(0, 60)}” was not recognised as a course`);
+        continue;
+      }
+      if (scan && across.length && ds.length > 1) { out.problems.push(`${where}: “${b.text.slice(0, 60)}” is two rows that ran together in the picture`); continue; }
       if (!ts.length || !ds.length) { out.problems.push(`${found[0].code}: could not tell its day or time`); continue; }
       const start = Math.min(...ts.map(t => t.start)), end = Math.max(...ts.map(t => t.end));
       // Some tables give each section or semester its own row inside a day.
       const label = labels.filter(l => cy(b) > l.y0 && cy(b) < l.y1).map(l => l.text);
-      const row = heading(label.join(' · ')), bare = label.find(t => /^[A-Z]\d?$/.test(t)) ?? '';
+      const row = heading(label.join(' · ')), place = label.find(t => /\b(room|lab|hall|theat(?:re|er)|auditorium|studio)\b/i.test(t)) ?? '', bare = label.find(t => /^[A-Z]\d?$/.test(t)) ?? '';
       const mine: Group = { ...group, section: sectionIn(b.text) || row.section || bare || group.section, semester: row.semester ?? group.semester, session: row.session ?? group.session };
-      for (const c of found) for (const d of ds) add(out, c, mine, { day: d.day, start, end, room: roomIn(b.text.replace(CODE, (m, p) => (NOT_CODES.test(p) ? m : ' '))) });
+      for (const c of found) for (const d of ds) add(out, c, mine, { day: d.day, start, end, room: roomIn(b.text.replace(CODE, (m, p) => (NOT_CODES.test(p) ? m : ' '))) || place }, teacher(c.teacher));
     }
   });
   return true;
 }
 
-function add(out: PdfParsed, c: { code: string; title: string }, group: Group, slot: Slot) {
-  const same = (x: PdfCourse) => codeKey(x.code) === codeKey(c.code) && x.section === group.section && x.group.semester === group.semester && x.group.session === group.session;
+/** A day label that could not be read, between two that could: Wed, ?, Fri. */
+function fillDays(days: { box: Box; day: number }[], cells: Box[]) {
+  const list = [...days].sort((a, b) => cy(a.box) - cy(b.box));
+  for (const [i, a] of list.slice(0, -1).entries()) {
+    const b = list[i + 1];
+    if (b.day - a.day !== 2 || Math.abs(cx(a.box) - cx(b.box)) > PAD * 3) continue;
+    const between = cells.filter(c => cy(c) > a.box.y1 && cy(c) < b.box.y0 && cx(a.box) > c.x0 && cx(a.box) < c.x1 && c.x1 - c.x0 < (a.box.x1 - a.box.x0) * 1.5);
+    if (between.length === 1) days.push({ box: between[0], day: a.day + 1 });
+  }
+}
+
+/** A period whose heading could not be read (scans) is worked out from the ones beside it, and said so: leaving it out would move classes. */
+function fillGaps(slots: { box: Box; start: number; end: number }[], from: number, out: PdfParsed) {
+  if (slots.length < 3) return;
+  slots.sort((a, b) => a.box.x0 - b.box.x0);
+  const mid = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
+  const wide = mid(slots.map(s => s.box.x1 - s.box.x0)), long = mid(slots.map(s => s.end - s.start));
+  const put = (x0: number, x1: number, start: number, end: number) => {
+    slots.push({ box: { ...slots[0].box, x0, x1, text: '' }, start, end });
+    out.problems.push(`One period's time was unclear, so it was taken as ${clock(start)} to ${clock(end)}. Check it against the picture`);
+  };
+  const first = slots[0], n = Math.round((first.box.x0 - from) / wide);
+  for (let i = 1; i <= n; i++) { const w = (first.box.x0 - from) / n; put(first.box.x0 - i * w, first.box.x0 - (i - 1) * w, first.start - i * long, first.start - (i - 1) * long); }
+  for (const [i, s] of [...slots].slice(0, -1).entries()) {
+    const next = slots[i + 1], m = i + 1 < slots.length - Math.max(0, n) ? Math.round((next.box.x0 - s.box.x1) / wide) : 0;
+    if (m === 1 && next.start - s.end >= long) put(s.box.x1, next.box.x0, s.end, s.end + long);
+  }
+}
+
+/** The key under a table: "AB....Teacher Name". */
+function initials(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of text.matchAll(/\b([A-Z]{2,3})\s*[.…_=:]{1,}[\s.…_]*((?:(?:Prof|Dr|Mr|Ms|Mrs|Engr)\.?\s*){0,3}[A-Z][a-z]+(?: [A-Z][a-z]+){1,2})/g)) out.set(m[1], m[2].trim());
+  return out;
+}
+
+function add(out: PdfParsed, c: { code: string; title: string }, group: Group, slot: Slot, teacher = '') {
+  // The same title can be spelled two ways in one scan. Only for courses that have no code.
+  const bare = (x: { code: string; title: string }) => x.code === x.title, pr = (t: string) => / \(Pr\)$/.test(t);
+  const one = (x: PdfCourse) => codeKey(x.code) === codeKey(c.code) || (bare(x) && bare(c) && pr(x.title) === pr(c.title) && likeness(x.title, c.title) > 0.95);
+  const same = (x: PdfCourse) => one(x) && x.section === group.section && x.group.semester === group.semester && x.group.session === group.session;
   let course = out.courses.find(same);
-  if (!course) out.courses.push((course = { ...c, section: group.section, teacher: '', slots: [], group }));
+  if (!course) out.courses.push((course = { ...c, section: group.section, teacher, slots: [], group }));
+  course.teacher ||= teacher; course.title ||= c.title;
   // Two periods next to each other are one class.
   const touching = course.slots.find(s => s.day === slot.day && slot.start <= s.end + 10 && s.start <= slot.end + 10 && (s.room === slot.room || !slot.room || !s.room));
   if (touching) { touching.start = Math.min(touching.start, slot.start); touching.end = Math.max(touching.end, slot.end); touching.room ||= slot.room; }
@@ -198,30 +272,53 @@ function toRows(cells: Box[]): Cell[][] {
   for (const c of cells) rows[index(ys, c.y0)][index(xs, c.x0)] = c.text;
   return rows;
 }
-const isHead = (row: Cell[]) => { const c = columns(row); return c.code !== undefined && (c.day !== undefined || c.date !== undefined); };
+/** The separate tables on a page: nothing upright is drawn between one and the next. */
+function tablesOf(cells: Box[], page: Page): Box[][] {
+  const out: Box[][] = [];
+  let end = -Infinity;
+  for (const c of [...cells].sort((a, b) => a.y0 - b.y0)) {
+    const mid = (end + c.y0) / 2;
+    if (out.length && (c.y0 <= end + PAD || page.v.some(l => l.from < mid && l.to > mid))) out.at(-1)!.push(c); else out.push([c]);
+    end = Math.max(end, c.y1);
+  }
+  return out;
+}
+const kindIn = (t: string) => (/\bmid[\s-]*(term|sem|exam)?/i.test(t) ? 'Mid' : /\b(end[\s-]*(term|sem\w*)|finals?)\b/i.test(t) ? 'Final' : '');
 
-export function parsePdf(pages: Page[], known: Known[], defaultKind = ''): PdfParsed {
-  const out: PdfParsed = { courses: [], exams: [], problems: [] };
-  let head: Cell[] | null = null, words = 0, tables = 0, lastList: Cell[][] | null = null;
-  const lists: { rows: Cell[][]; group: Group }[] = [];
+export function parsePdf(pages: Page[], known: Known[], defaultKind = '', paper = PAPER): PdfParsed {
+  const out: PdfParsed = { courses: [], exams: [], problems: [], openEnded: 0 };
+  let last: Cell[][] | null = null, words = 0, tables = 0, term = '', kind = '';
+  const lists: { rows: Cell[][]; group: Group; kind: string }[] = [];
   pages.forEach((page, i) => {
     words += page.words.length;
     if (!page.words.length) return;
     const { cells, loose } = cellsOf(page);
     if (cells.length < 6) { out.problems.push(`Page ${i + 1} has no table lines, so it was not read`); return; }
     tables++;
-    const rows = toRows(cells), at = rows.findIndex(isHead);
-    if (at >= 0) { head = rows[at]; lastList = rows; lists.push({ rows, group: heading(readText([...loose, ...cells].filter(w => cy(w) < Math.min(...cells.map(c => c.y0)) + 1))) }); return; }
-    if (readGrids(cells, loose, known, out)) { head = null; return; }
+    const parts = tablesOf(cells, page).map(t => ({ cells: t, rows: toRows(t), y0: Math.min(...t.map(c => c.y0)), y1: Math.max(...t.map(c => c.y1)) }));
+    if (parts.some(t => t.rows.some(isList))) {
+      let above = -Infinity;
+      for (const t of parts) {
+        const at = t.rows.findIndex(isList), text = [readText(loose.filter(w => cy(w) > above && cy(w) < t.y0 + 1)), ...t.rows.slice(0, Math.max(0, at)).flat()].filter(Boolean).join(' ');
+        const group = heading(text);
+        // the term and "End Term" are printed once, above the first table
+        term = group.term ||= term; kind = kindIn(text) || kind;
+        above = t.y1;
+        if (at >= 0) { last = t.rows; lists.push({ rows: t.rows, group, kind }); }
+        else if (last && t.rows[0].length === last[0].length) last.push(...t.rows);
+      }
+      return;
+    }
+    if (readGrids(cells, loose, known, out, page.scan)) { last = null; return; }
+    const rows = toRows(cells);
     // A long list often repeats no heading on its next page.
-    if (head && lastList && rows[0].length === head.length) { lastList.push(...rows); return; }
+    if (last && rows[0].length === last[0].length) { last.push(...rows); return; }
     out.problems.push(`Page ${i + 1}: no timetable or date sheet was recognised`);
   });
-  for (const { rows, group } of lists) {
-    const p = parseSheets([{ name: '', rows }], defaultKind);
-    out.exams.push(...p.exams); out.problems.push(...p.problems);
-    for (const c of p.courses) for (const s of c.slots) add(out, { code: c.code, title: c.title }, { ...group, section: c.section || group.section }, s);
-    for (const c of p.courses) { const o = out.courses.find(x => codeKey(x.code) === codeKey(c.code) && x.section === (c.section || group.section)); if (o) o.teacher ||= c.teacher; }
+  for (const { rows, group, kind } of lists) {
+    const p = parseSheets([{ name: '', rows }], kind || defaultKind, known, paper);
+    out.exams.push(...p.exams.map(e => ({ ...e, section: e.section || group.section, group }))); out.problems.push(...p.problems); out.openEnded += p.openEnded;
+    for (const c of p.courses) for (const s of c.slots) add(out, { code: c.code, title: c.title }, { ...group, section: c.section || group.section }, s, c.teacher);
   }
   if (!words) out.problems.unshift('This PDF is a scan or photo, so it has no text to read. Ask for the original file, or add your classes by hand.');
   else if (tables && !out.courses.length && !out.exams.length) out.problems.unshift(known.length ? 'No course codes or titles were found in the tables.' : 'No course codes were found in the tables.');

@@ -11,7 +11,7 @@ This is a student project. It is not an official UET service.
 
 | Page | |
 |---|---|
-| **Overview** | The semester at a glance: next class, next exam, CGPA, and what needs attention |
+| **Overview** | Next class, next exam and CGPA, then a carousel of your courses: the one in focus shows its marks, attendance and what needs attention |
 | **Marks** | Results and assessment weights, your own scores, and what you need on the rest for a target grade |
 | **Attendance** | How many more classes you can miss at UET's 75% minimum; log the classes teachers don't post |
 | **GPA** | SGPA and CGPA by semester, transcript, and a what-if calculator |
@@ -25,17 +25,26 @@ This is a student project. It is not an official UET service.
 - **Courses, results, attendance** come from `lms.uet.edu.pk` through a small [Chrome extension](extension/README.md).
   It reads your own records with the session you are already signed in to. It never sees your password and never
   changes anything on the LMS.
-- **Class and exam times** are not on the LMS. Add them by hand, or upload the timetable or
-  date sheet as a PDF, Excel or CSV file.
+- **Class and exam times** are not on the LMS. Add them by hand, or upload your department's timetable or
+  date sheet as a PDF, a scan or photo, or an Excel or CSV file.
 - **Nothing is sent to a server.** There is no backend and no tracking. Use **Settings → Save backup** to move to
   another browser or phone.
 
 ### Importing a timetable or date sheet
 
-**PDF.** The app finds your LMS courses in it and ticks your section. If a course is in several semesters' tables, it
-takes the one for your semester, worked out from your roll number. It reads day-and-time grids (either way round,
-including labs merged over several periods) and lists. The PDF needs real text and visible table lines: scans, photos
-and tables without borders can't be read. A grid cell must name the course by its code or full title.
+**PDF.** The app finds your LMS courses in it and ticks them. It opens on your semester, worked out from your roll
+number. It reads:
+
+- date sheets with one table per semester, with or without course codes;
+- day-and-time grids, either way round, including labs merged over several periods;
+- room-based timetables (Class Rooms, Semester, Day, then the periods) with cells such as "Urban Design (Th) ON".
+
+Courses given only by title are matched to your LMS courses, allowing for short forms ("Plg") and "&". If a date sheet
+gives only starting times, you choose how long papers last. Tables need visible lines.
+
+**Scan or photo.** A picture, or a PDF that is only a scan, is read on your device with Tesseract. The first time, this
+loads about 7 MB from the site. Take the picture straight on, with the whole table in it. Single letters can come out
+wrong and small print can be missed, so the app lists what it could not read; check every class against the picture.
 
 **Excel or CSV.** The file needs one heading row, then one row per class or paper. Column order doesn't matter, and the
 app has a template to download.

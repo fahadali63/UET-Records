@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Icon from '../Icon.svelte';
   import { download, tt } from './state.svelte';
   import { SIZES, drawPoster, type PosterKind, type PosterSize } from './poster';
   let { kind }: { kind: PosterKind } = $props();
@@ -13,11 +12,11 @@
   }
 </script>
 
-<label class="btn pic"><Icon name="image" /> Save as image
+<label class="btn pic">Save as image
   <select onchange={make} aria-label="Save as image: choose a size"><option value="" selected hidden></option>{#each Object.entries(SIZES) as [id, s]}<option value={id}>{s.label}</option>{/each}</select></label>
 {#if error}<span class="small" role="alert">{error}</span>{/if}
 
 <style>
-  .pic { position: relative; } .pic:focus-within { outline: 2px solid var(--accent-mark); outline-offset: 2px; }
+  .pic { position: relative; } .pic:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
   select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 </style>

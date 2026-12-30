@@ -1,28 +1,47 @@
 <script lang="ts">
-  import Icon from '../Icon.svelte';
+  import { ask } from '../ask.svelte';
   import { ROUGH_SCALE } from '../../core/records/calc';
   import { rec, settings, saveSettings, forget } from './state.svelte';
-  import { theme, setTheme, type ThemeChoice } from '../theme.svelte';
+  import { look, setLook, strongDevice, BLUR_MAX, type Theme } from '../look.svelte';
   import { makeBackup, restoreBackup, eraseAll } from '../backup';
   import { download } from '../timetable/state.svelte';
   let msg = $state('');
   async function restore(e: Event) { const el = e.target as HTMLInputElement, f = el.files?.[0]; el.value = ''; if (f) msg = (await restoreBackup(f)) ?? ''; }
   const save = () => download(`uet-records-backup-${new Date().toLocaleDateString('en-CA')}.json`, new Blob([makeBackup()], { type: 'application/json' }));
-  const THEMES: { id: ThemeChoice; icon: string; label: string }[] = [
-    { id: 'light', icon: 'sun', label: 'Light' }, { id: 'dark', icon: 'moon', label: 'Dark' }, { id: 'system', icon: 'monitor', label: 'Match system' }
-  ];
+  const THEMES: { id: Theme; label: string }[] = [{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'system', label: 'Match system' }];
+  async function clear() { if (await ask({ title: 'Remove the LMS records?', body: 'The extension keeps its own copy, and your scores, logged classes and timetable stay.', action: 'Remove', danger: true })) forget(); }
+  async function erase() { if (await ask({ title: 'Delete everything?', body: 'This removes all that the app has saved in this browser, including what you typed in. It cannot be undone.', action: 'Delete everything', danger: true })) eraseAll(); }
 </script>
 
 <div class="stack">
-  <section class="card group">
+  <section class="card group appearance" aria-labelledby="look-h">
     <div class="row">
-      <div><b>Appearance</b><p class="muted small">Light, dark, or follow your device.</p></div>
-      <div class="choices" role="radiogroup" aria-label="Theme">
-        {#each THEMES as t}
-          <button class="choice" role="radio" aria-checked={theme.choice === t.id} onclick={() => setTheme(t.id)}><Icon name={t.icon} /> {t.label}</button>
-        {/each}
+      <div><h2 id="look-h">Appearance</h2></div>
+    </div>
+    <div class="row">
+      <div><b id="theme-l">Theme</b></div>
+      <div class="segmented" role="group" aria-labelledby="theme-l">
+        {#each THEMES as t}<button aria-pressed={look.theme === t.id} onclick={() => setLook({ theme: t.id })}>{t.label}</button>{/each}
       </div>
     </div>
+    <div class="row">
+      <div><b>Glass blur</b><p class="muted small">{look.solid ? 'Off while Reduce transparency is on.' : 'How much the glass header and tab bar soften the page under them.'}</p></div>
+      <div class="slider">
+        <input type="range" min="0" max={BLUR_MAX} step="1" value={look.blur} disabled={look.solid} style="--fill:{(look.blur / BLUR_MAX) * 100}%"
+          oninput={e => setLook({ blur: +e.currentTarget.value })} aria-label="Glass blur" aria-valuetext="{look.blur} pixels" />
+        <output class="num">{look.blur} px</output>
+      </div>
+    </div>
+    {#if strongDevice}
+      <label class="row">
+        <div><b>Bend light at the edges</b><p class="muted small">The edges of the header and tab bar bend the page under them. Turn off to save battery.</p></div>
+        <input type="checkbox" role="switch" class="switch" checked={look.refraction} disabled={look.solid} onchange={e => setLook({ refraction: e.currentTarget.checked })} aria-label="Bend light at the edges" />
+      </label>
+    {/if}
+    <label class="row">
+      <div><b>Reduce transparency</b><p class="muted small">Makes the glass surfaces solid, so text is easier to read.</p></div>
+      <input type="checkbox" role="switch" class="switch" checked={look.solid} onchange={e => setLook({ solid: e.currentTarget.checked })} aria-label="Reduce transparency" />
+    </label>
   </section>
 
   <section class="card group">
@@ -40,34 +59,43 @@
     <div class="row">
       <div><b>Saved records</b>
         <p class="muted small">{rec.store?.updatedAt ? `${rec.store.student.rollNo || 'Your'} records, last saved ${new Date(rec.store.updatedAt).toLocaleString()}. Stored only in this browser.` : 'Nothing saved in this app yet.'}</p>
-        {#if rec.store?.warnings.length}<p class="small warn"><Icon name="alert" size={13} /> Not read from the LMS: {rec.store.warnings.join(' ')}</p>{/if}
+        {#if rec.store?.warnings.length}<p class="small warn">Not read from the LMS: {rec.store.warnings.join(' ')}</p>{/if}
       </div>
-      {#if rec.store?.updatedAt}<button class="btn danger" onclick={() => confirm('Remove the LMS records saved in this app? The extension keeps its own copy, and your scores, logged classes and timetable stay.') && forget()}>Clear records</button>{/if}
+      {#if rec.store?.updatedAt}<button class="btn danger" onclick={clear}>Clear records</button>{/if}
     </div>
     <div class="row">
       <div><b>Backup</b><p class="muted small">One file with everything here: records, your scores, logged classes, timetable and exams. Use it to move to another phone or browser.</p>{#if msg}<p class="small warn" role="alert">{msg}</p>{/if}</div>
-      <div class="choices"><button class="btn" onclick={save}><Icon name="download" /> Save backup</button>
-        <label class="btn"><Icon name="upload" /> Restore<input type="file" accept=".json,application/json" onchange={restore} hidden></label></div>
+      <div class="choices"><button class="btn" onclick={save}>Save backup</button>
+        <label class="btn">Restore<input type="file" accept=".json,application/json" onchange={restore} hidden></label></div>
     </div>
     <div class="row">
       <div><b>Delete everything</b><p class="muted small">Removes all of the above from this browser, including what you typed in. The extension's copy is deleted from its own popup.</p></div>
-      <button class="btn danger" onclick={() => confirm('Delete everything this app has saved in this browser? This cannot be undone.') && eraseAll()}>Delete everything</button>
+      <button class="btn danger" onclick={erase}>Delete everything</button>
     </div>
   </section>
 </div>
 
 <style>
-  .stack { display: grid; gap: 14px; max-width: 820px; }
+  /* two columns on wide screens, so the page is used edge to edge */
+  .stack { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); align-items: start; }
+  .appearance { grid-column: 1 / -1; }
+  h2 { font-size: var(--fs-md); font-weight: 600; }
+  .slider { display: flex; align-items: center; gap: 12px; flex: 0 1 260px; }
+  .slider input { flex: 1; min-width: 120px; }
+  .slider output { min-width: 44px; text-align: right; color: var(--text-2); }
   .group { overflow: hidden; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 18px; }
   .row + .row { border-top: 1px solid var(--border); }
+  label.row { cursor: pointer; }
   .row > div:first-child { display: grid; gap: 2px; max-width: 520px; }
   .inline { display: flex; align-items: center; gap: 6px; }
   .inline input { width: 76px; }
-  .choices { display: flex; gap: 6px; flex-wrap: wrap; }
-  .choice { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-weight: 550; }
-  .choice[aria-checked='true'] { border-color: var(--accent-ink); background: var(--accent-soft); color: var(--accent-ink); }
+  .choices { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .warn { color: var(--warn); display: flex; align-items: center; gap: 6px; }
-  .danger { color: var(--bad); }
-  @media (max-width: 640px) { .row { flex-direction: column; align-items: start; } }
+  /* phones stack a row's text over its control; a switch stays at the right edge, as on iOS */
+  @media (max-width: 640px) {
+    .row:not(label) { flex-direction: column; align-items: start; }
+    .row:not(label) .slider { flex: none; align-self: stretch; }
+    label.row { gap: 16px; }
+  }
 </style>

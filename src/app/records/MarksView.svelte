@@ -1,11 +1,10 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
-  import Meter from '../Meter.svelte';
   import { ui, type Course } from '../ui.svelte';
   import { ROUGH_SCALE, gradeOf, marksSummary, neededOnRemaining, type MarksSummary } from '../../core/records/calc';
   import type { Assessment } from '../../core/records/types';
   import { settings, saveSettings, setScore } from './state.svelte';
-  import { fmt, isLab } from './status';
+  import { fmt } from './status';
 
   let open = $state<Record<string, boolean>>({});
   $effect(() => { if (ui.focusCode) open[ui.focusCode] = true; });
@@ -13,12 +12,12 @@
   const rows = $derived(ui.shown.map(c => { const s = marksSummary(c.marks); return { c, s, grade: gradeOf(s), done: c.marks.finalGrade !== null }; }));
   const targetPct = $derived(ROUGH_SCALE.find(([g]) => g === settings.target)?.[1] ?? 75);
 
-  function need(s: MarksSummary): { text: string; tone: 'good' | 'warn' | 'bad' | 'neutral' } {
-    const n = neededOnRemaining(s, targetPct);
-    if (n === null) return { text: 'All graded', tone: 'neutral' };
-    if (n <= 0) return { text: 'Secured', tone: 'good' };
-    if (n > 100) return { text: 'Out of reach', tone: 'bad' };
-    return { text: `${fmt(n)}% of the rest`, tone: n > 85 ? 'warn' : 'neutral' };
+  function need(s: MarksSummary): { text: string; note: string; tone: 'good' | 'warn' | 'bad' | 'neutral' } {
+    const n = neededOnRemaining(s, targetPct), left = fmt(100 - s.covered);
+    if (n === null) return { text: 'All graded', note: 'nothing left to come', tone: 'neutral' };
+    if (n <= 0) return { text: 'Secured', note: `already enough for ${settings.target}`, tone: 'good' };
+    if (n > 100) return { text: 'Out of reach', note: `more than all ${left} marks left`, tone: 'bad' };
+    return { text: `${fmt(n)}%`, note: `of the ${left} marks still to come`, tone: n > 85 ? 'warn' : 'neutral' };
   }
   const earnedOf = (a: Assessment) => (a.obtained !== null && a.total && a.weightage !== null ? (a.obtained / a.total) * a.weightage : null);
 
@@ -53,7 +52,7 @@
   <label class="field">Target grade
     <select bind:value={settings.target} onchange={saveSettings}>{#each ROUGH_SCALE.slice(0, 8) as [g, p]}<option value={g}>{g} · about {p}%</option>{/each}</select>
   </label>
-  <p class="faint small">UET grades relative to the class, so these percentages are only a rough guide. The LMS shows students the final result, not each score; add your own scores below.</p>
+  <p class="muted small">UET grades relative to the class, so these percentages are only a rough guide. The LMS shows students the final result, not each score; add your own scores below.</p>
 </div>
 
 {#if !rows.length}
@@ -61,18 +60,16 @@
 {/if}
 
 <div class="list">
+  {#if rows.length}<div class="cols label" aria-hidden="true"><span>Course</span><span>Your marks</span><span>Needed for {settings.target}</span><span>Grade</span><span></span></div>{/if}
   {#each rows as { c, s, grade, done } (c.semester + c.code)}
     {@const nd = need(s)}
-    <article class="card course" id="c-{c.code}" class:open={open[c.code]} class:focus={ui.focusCode === c.code}>
+    <article class="card course" id="c-{c.code}" class:open={open[c.code]}>
       <button class="summary" aria-expanded={!!open[c.code]} onclick={() => (open[c.code] = !open[c.code])}>
-        <span class="who">
-          <span class="ico" class:lab={isLab(c.code, c.title)}><Icon name={isLab(c.code, c.title) ? 'flask' : 'book'} /></span>
-          <span class="nm"><b>{c.title}</b><span class="faint small"><span class="mono">{c.code}</span>{c.section ? ' · Section ' + c.section : ''}</span></span>
-        </span>
+        <span class="nm"><b>{c.title}</b><span class="faint small">{c.code}{c.section ? ' · Section ' + c.section : ''}</span></span>
         {#if s.covered}
           <span class="score num"><b>{fmt(s.earned)}</b><span class="faint">&nbsp;/ {fmt(s.covered)}</span></span>
-          <span class="meterwrap"><Meter value={s.earned} extent={s.covered} label="{fmt(s.earned)} marks of {fmt(s.covered)} graded, out of 100" /></span>
-          <span class="gr">{#if grade}<span class="grade" title={grade.final ? 'Grade on the LMS' : 'Rough guess from your scores'}>{grade.final ? '' : '~'}{grade.grade}</span>{:else}<span class="faint small">–</span>{/if}</span>
+          <span class="want num">{#if done}<span class="faint">{c.marks.status || 'Final result'}</span>{:else}<b class="need {nd.tone}">{nd.text}</b>{#if nd.text.endsWith('%')}<span class="faint small">&nbsp;of the rest</span>{/if}{/if}</span>
+          <span class="gr">{#if grade}<span class="grade">{#if !grade.final}<span class="sr">rough guess </span><span aria-hidden="true">~</span>{/if}{grade.grade}</span>{:else}<span class="faint small">–</span>{/if}</span>
         {:else}
           <span class="faint nothing">No result yet</span>
         {/if}
@@ -83,16 +80,13 @@
         <div class="detail">
           <div class="stats">
             {#if done}
-              <div><span class="label">Final marks</span><b class="num">{fmt(c.marks.finalPercent)} <span class="faint">/ 100</span></b></div>
-              <div><span class="label">Grade</span><b>{c.marks.finalGrade}</b></div>
-              <div><span class="label">Result</span><b>{c.marks.status || '–'}</b></div>
-              <div><span class="label">Credit hours</span><b class="num">{c.marks.credits ?? '–'}</b></div>
+              <div><span class="label">Final marks</span><b class="num">{fmt(c.marks.finalPercent)}</b><span class="faint small">out of 100</span></div>
+              <div><span class="label">Grade</span><b>{c.marks.finalGrade}</b><span class="faint small">{c.marks.status || 'On the LMS'}</span></div>
             {:else}
-              <div><span class="label">Marks so far</span><b class="num">{fmt(s.earned)} <span class="faint">/ {fmt(s.covered)}</span></b></div>
-              <div><span class="label">Your % of graded work</span><b class="num">{s.percentSoFar === null ? '–' : fmt(s.percentSoFar) + '%'}</b></div>
-              <div><span class="label">Needed for {settings.target}</span><b class="num need {nd.tone}">{nd.text}</b><span class="faint small">{fmt(100 - s.covered)} marks still to come</span></div>
-              <div><span class="label">Credit hours</span><b class="num">{c.marks.credits ?? '–'}</b></div>
+              <div><span class="label">Your average so far</span><b class="num">{s.percentSoFar === null ? '–' : fmt(s.percentSoFar) + '%'}</b><span class="faint small">{s.covered ? `of the ${fmt(s.covered)} marks graded` : 'no scores added yet'}</span></div>
+              <div><span class="label">Needed for {settings.target}</span><b class="num need {nd.tone}">{nd.text}</b><span class="faint small">{nd.note}</span></div>
             {/if}
+            <div><span class="label">Credit hours</span><b class="num">{c.marks.credits ?? '–'}</b></div>
           </div>
 
           {#if c.marks.assessments.length}
@@ -128,60 +122,55 @@
 </div>
 
 <style>
-  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; }
-  .bar p { flex: 1; min-width: 260px; }
-  .field { display: flex; align-items: center; gap: 8px; font-weight: 550; }
-  .empty { padding: 18px; display: grid; gap: 4px; }
+  .bar { gap: 8px 16px; }
+  .bar p { flex: 1; min-width: 260px; max-width: 80ch; }
+  .field { display: flex; align-items: center; gap: 8px; font-weight: 500; }
   .list { display: grid; gap: 10px; }
-  .course { overflow: hidden; scroll-margin-top: 76px; }
-  .course.focus { border-color: var(--accent-ink); box-shadow: 0 0 0 3px var(--accent-soft); }
-
-  .summary { display: grid; grid-template-columns: minmax(0, 2.2fr) 110px minmax(120px, 1.6fr) 44px 20px; gap: 16px; align-items: center; width: 100%; padding: 14px 18px; border: 0; background: none; text-align: left; color: var(--text); }
+  .course { overflow: hidden; }
+  .cols, .summary { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(2, minmax(120px, 1fr)) 56px 20px; gap: 16px; }
+  .cols { padding: 0 19px 2px; color: var(--text-2); }
+  .summary { align-items: center; width: 100%; padding: 14px 18px; border: 0; background: none; text-align: left; color: var(--text); }
   .summary:hover { background: var(--surface-2); }
-  .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
-  .ico { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); }
-  .ico.lab { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
+  .summary:focus-visible { outline-offset: -4px; border-radius: var(--r-lg); }
   .nm { display: grid; min-width: 0; line-height: 1.35; }
-  .nm b { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .score { font-size: 18px; letter-spacing: -0.02em; }
-  .score b { font-weight: 650; }
-  .score .faint { font-size: 14px; }
+  .nm b { font-size: var(--fs-md); }
+  .score { font-size: var(--fs-lg); letter-spacing: -0.02em; }
+  .score .faint { font-size: var(--fs); }
   .nothing { grid-column: 2 / 5; }
   .chev { color: var(--text-3); display: grid; place-items: center; transition: transform 0.15s; }
-  .open .chev { transform: rotate(180deg); }
+  .open .summary .chev { transform: rotate(180deg); }
 
-  .detail { border-top: 1px solid var(--border); padding: 16px 18px 18px; display: grid; gap: 12px; background: color-mix(in srgb, var(--surface-2) 45%, var(--surface)); }
-  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-  .stats > div { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
-  .stats b { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
-  .stats b .faint { font-size: 14px; font-weight: 500; }
+  .detail { border-top: 1px solid var(--border); background: var(--surface-2); padding-bottom: 18px; }
+  .detail > p { padding: 0 18px 14px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 16px 48px; padding: 18px; }
+  .stats > div { display: grid; align-content: start; gap: 2px; }
+  .stats b { font-size: var(--fs-xl); letter-spacing: -0.02em; line-height: 1.3; }
   .need.good { color: var(--good); } .need.warn { color: var(--warn); } .need.bad { color: var(--bad); }
-  .note { margin-top: -2px; }
 
-  .table { border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; background: var(--surface); }
-  .tr { display: grid; grid-template-columns: minmax(0, 1fr) 150px 64px 64px 28px; gap: 14px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--border); }
-  .tr.th { border-top: 0; background: var(--surface-2); }
+  .table { border-block: 1px solid var(--border); background: var(--surface); margin-bottom: 14px; }
+  .tr { display: grid; grid-template-columns: minmax(0, 1fr) 150px 64px 64px 34px; gap: 14px; align-items: center; min-height: 44px; padding: 5px 18px; border-top: 1px solid var(--border); }
+  .tr.th { min-height: 34px; border-top: 0; }
   .r { text-align: right; }
-
   .sc { display: flex; align-items: center; gap: 6px; }
-  .sc input { width: 72px; height: 30px; padding: 0 10px; }
-  .x { border: 0; background: none; color: var(--text-3); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; }
+  .sc input { width: 80px; }
+  .x { border: 0; background: none; color: var(--text-3); display: grid; place-items: center; width: var(--hit); height: var(--hit); border-radius: 50%; }
   .x:hover { color: var(--bad); background: var(--surface-2); }
-  .add { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)) auto; gap: 8px; align-items: end; }
-  .add label { display: grid; gap: 3px; font-size: 12px; color: var(--text-2); }
+  .add { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)) auto; gap: 8px; align-items: end; padding: 0 18px; }
+  .add label { display: grid; gap: 3px; font-size: var(--fs-sm); color: var(--text-2); }
   .add input { width: 100%; }
-  .err { color: var(--bad); }
+  .detail > .err { padding: 10px 18px 0; }
 
   @media (max-width: 860px) {
-    .summary { grid-template-columns: minmax(0, 1fr) auto 20px; row-gap: 10px; }
-    .summary .who { grid-column: 1 / 2; }
-    .score { grid-column: 2; grid-row: 1; }
-    .chev { grid-column: 3; grid-row: 1; }
-    .meterwrap { grid-column: 1 / -1; }
-    .gr { display: none; }
-    .nothing { grid-column: 1 / -1; }
-    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .tr { grid-template-columns: minmax(0, 1fr) 80px 56px; }
+    .cols, .gr { display: none; }
+    .summary { grid-template-columns: minmax(0, 1fr) auto 20px; gap: 0 12px; }
+    .nm { grid-column: 1; grid-row: 1 / 3; }
+    .score { grid-column: 2; grid-row: 1; justify-self: end; }
+    .want { grid-column: 2; grid-row: 2; justify-self: end; font-size: var(--fs-sm); }
+    .chev { grid-column: 3; grid-row: 1 / 3; }
+    .nothing { grid-column: 2; }
+    .tr { grid-template-columns: minmax(0, 1fr) 140px 34px; }
     .tr > :nth-child(3), .tr > :nth-child(4) { display: none; }
+    .add { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .add label:first-child, .add .btn { grid-column: 1 / -1; }
   }
 </style>

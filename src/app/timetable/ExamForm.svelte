@@ -1,5 +1,6 @@
 <script lang="ts">
   import Dialog from '../Dialog.svelte';
+  import { ask } from '../ask.svelte';
   import { codeKey, examKey, type Exam } from '../../core/timetable/types';
   import { fromInput, hhmm } from '../../core/timetable/parse';
   import { tt } from './state.svelte';
@@ -21,13 +22,13 @@
     tt.saveExam(next, was);
     onclose();
   }
-  function remove() { if (was && confirm(`Remove the ${was.code} ${was.kind} exam?`)) { tt.removeExam(was); onclose(); } }
+  async function remove() { if (was && await ask({ title: 'Remove this exam?', body: `${was.title || was.code}${was.kind ? ', ' + was.kind : ''}`, action: 'Remove', danger: true })) { tt.removeExam(was); onclose(); } }
 </script>
 
 <Dialog title={editing ? 'Edit exam' : 'Add exam'} {onclose}>
   <form class="form" onsubmit={save}>
     <div class="fields">
-      <label>Course code<input bind:value={f.code} placeholder="MA-101" maxlength="16" required></label>
+      <label>Course code<input bind:value={f.code} placeholder="MA-101" maxlength="100" required></label>
       <label class="w2">Title<input bind:value={f.title} maxlength="100"></label>
       <label>Exam<input bind:value={f.kind} list="kinds" maxlength="30"></label>
       <label>Date<input type="date" bind:value={f.date} required></label>

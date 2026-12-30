@@ -45,6 +45,7 @@ class Ui {
     this.page = p; this.focusCode = code; this.menuOpen = false;
     if (location.hash !== '#' + p) history.pushState(null, '', '#' + p);
     if (code) requestAnimationFrame(() => document.getElementById('c-' + code)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    else scrollTo({ top: 0 }); // each page opens at its large title
   }
 }
 

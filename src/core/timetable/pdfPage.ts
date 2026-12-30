@@ -3,7 +3,8 @@
 export interface Word { text: string; x0: number; y0: number; x1: number; y1: number }
 /** at: the fixed coordinate; from/to: its extent. */
 export interface Line { at: number; from: number; to: number }
-export interface Page { words: Word[]; h: Line[]; v: Line[] }
+/** scan: read from a picture, so single letters can be wrong. */
+export interface Page { words: Word[]; h: Line[]; v: Line[]; scan?: boolean }
 
 type M = number[];
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
