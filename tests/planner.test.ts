@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calendarFile, dues, reminders } from '../src/core/calendar';
-import { afterCourse, degree, planFor } from '../src/core/records/degree';
+import { afterCourse, aimFor, degree, pathAhead, planFor, roundUp } from '../src/core/records/degree';
 import { SCHEMES, schemeFor } from '../src/core/records/schemes';
 import type { CourseMarks, TranscriptSemester } from '../src/core/records/types';
 
@@ -29,6 +29,13 @@ describe('the degree', () => {
     expect([planFor(x, 3.6)!.state, planFor(x, 1.4)!.state, planFor({ ...x, done: 16 }, 3)!.state]).toEqual(['impossible', 'reached', 'done']);
     expect(afterCourse(x, 2, ['A', 'C']).map(a => a.cgpa)).toEqual([3.2, 2.8]);
   });
+});
+
+it('lays out the semesters still ahead', () => {
+  const d = { total: 140, done: 60, now: 17, left: 40, points: 180, counted: 60, toTake: [], toRepeat: [], fromScheme: true };
+  expect(pathAhead(d, 'Spring 2026', 'Fall 2026')).toEqual([{ semester: 'Fall 2026', credits: 17, now: true }, { semester: 'Spring 2027', credits: 14, now: false }, { semester: 'Fall 2027', credits: 13, now: false }, { semester: 'Spring 2028', credits: 13, now: false }]);
+  expect([pathAhead({ ...d, now: 0, left: 18 }, 'Summer 2026', '').map(x => x.semester), pathAhead({ ...d, now: 0, left: null }, 'Spring 2026', '')]).toEqual([['Fall 2026'], []]);
+  expect([aimFor(d), aimFor(d, 3.5), aimFor({ ...d, points: 240 }), aimFor({ ...d, points: 0, counted: 0 }), roundUp(3.641), roundUp(3.65)]).toEqual([3.1, 3.5, 4, 3, '3.65', '3.65']);
 });
 
 describe('the calendar', () => {

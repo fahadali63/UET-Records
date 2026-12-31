@@ -122,7 +122,7 @@
   </div>
 
   {#if sems.length}
-    <Degree full />
+    <Degree />
     <div class="sec"><h2>Transcript</h2><button class="btn" onclick={() => ui.go('dmc')}>Print DMC</button></div>
     <div class="sems">
       {#each [...sems].reverse() as s (s.semester)}

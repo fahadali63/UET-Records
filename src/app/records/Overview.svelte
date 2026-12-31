@@ -2,32 +2,27 @@
   import { tick, untrack } from 'svelte';
   import { gsap } from 'gsap';
   import Icon from '../Icon.svelte';
-  import Degree from './Degree.svelte';
+  import DashCards from './DashCards.svelte';
+  import DegreePath from './DegreePath.svelte';
   import Help from './Help.svelte';
-  import Ruler from './Ruler.svelte';
-  import Semesters from './Semesters.svelte';
   import { afterCourse, degree } from '../../core/records/degree';
   import { ui, type Course } from '../ui.svelte';
-  import { outstanding, rupees } from '../../core/records/fees';
-  import { allFees } from './feeSync.svelte';
   import { rec, settings } from './state.svelte';
   import { time, tt } from '../timetable/state.svelte';
   import { pressable } from '../motion';
   import { carousel } from '../carousel';
-  import { ROUGH_SCALE, attendanceLog, attendanceSummary, gradeOf, marksSummary, neededOnRemaining, workOf, type AttendanceSummary, type ClassRecord, type MarksSummary } from '../../core/records/calc';
-  import { isFor } from '../../core/timetable/match';
-  import { clock, daysUntil, nextClass, shortDate, upcoming } from '../../core/timetable/plan';
+  import { GRADE_POINTS, ROUGH_SCALE, gradeOf, marksSummary, neededOnRemaining, sortSemesters, workOf, type MarksSummary } from '../../core/records/calc';
+  import { clock, nextClass, shortDate, upcoming } from '../../core/timetable/plan';
   import { DAYS } from '../../core/timetable/types';
-  import { attendanceStatus, fmt, type Status } from './status';
+  import { fmt } from './status';
 
   const store = $derived(rec.store);
-  const limit = $derived(settings.attendance);
   const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-  /* ── each course: marks, attendance, and the one thing that needs attention ── */
+  /* ── each course: its marks, and the one thing that needs attention ── */
   interface Item { kind: string; no: string; name: string; short: string; got: number; total: number; pct: number }
   interface Note { tone: 'good' | 'warn' | 'bad' | 'new' | 'none'; word: string; text: string }
-  interface Row { c: Course; s: MarksSummary; done: boolean; grade: string; a: AttendanceSummary | null; st: Status | null; items: Item[]; log: ClassRecord[]; note: Note }
+  interface Row { c: Course; s: MarksSummary; done: boolean; grade: string; items: Item[]; note: Note }
 
   /** Axis label: Quiz 1 -> Q1, Lab Task 3 -> LT3. The full name is in the tooltip and the label. */
   function short(kind: string, no: string): string {
@@ -47,29 +42,26 @@
   }
   const goalAt = $derived(ROUGH_SCALE.find(([g]) => g === settings.target)?.[1] ?? 75);
   /** One line per course: the thing the student should know first. */
-  function noteFor(c: Course, s: MarksSummary, st: Status | null, fresh: string[]): Note {
+  function noteFor(c: Course, s: MarksSummary, fresh: string[]): Note {
     if (fresh.length) return { tone: 'new', word: 'New', text: fresh[0] + (fresh.length > 1 ? `, and ${fresh.length - 1} more` : '') };
     if (s.finalGrade) return { tone: 'none', word: 'Result', text: [c.marks.finalPercent !== null ? `${s.finalGrade} with ${fmt(c.marks.finalPercent)}%` : s.finalGrade, c.marks.status.toLowerCase()].filter(Boolean).join(', ') };
-    if (current && st?.tone === 'bad') return { tone: 'bad', word: st.label, text: st.detail };
     const n = s.covered ? neededOnRemaining(s, goalAt) : null;
     if (n !== null && n > 100) return { tone: 'bad', word: 'Out of reach', text: `${settings.target} needs more than all the marks left` };
     if (n !== null && n > 85) return { tone: 'warn', word: 'Close', text: `${settings.target} needs ${fmt(n, 0)}% of the marks left` };
-    if (current && st) return { tone: st.tone, word: st.label, text: st.detail };
-    return { tone: 'none', word: 'No result', text: 'Add your own scores and classes as you go' };
+    if (s.covered) return { tone: 'good', word: 'On track', text: n !== null && n <= 0 ? `${settings.target} is already secured` : `${settings.target} needs ${fmt(n, 0)}% of the marks left` };
+    return { tone: 'none', word: 'No result', text: 'Add your quiz and exam scores as you get them' };
   }
   const current = $derived(ui.semester === ui.semesters[0]);
 
   const all = $derived(ui.courses.map((c): Row => {
     const s = marksSummary(c.marks);
-    const a = c.attendance ? attendanceSummary(c.attendance, limit / 100) : null;
-    const st = a ? attendanceStatus(a, limit) : null;
     const fresh = rec.changes.filter(ch => ch.startsWith(c.code + ' ')).map(ch => ch.slice(c.code.length + 1));
     const items = c.marks.assessments.filter(x => x.obtained !== null && x.total).map((x): Item => {
       const { kind, no } = workOf(x.name);
       return { kind, no, name: x.name, short: short(kind, no), got: x.obtained!, total: x.total!, pct: (x.obtained! / x.total!) * 100 };
     });
     const g = gradeOf(s);
-    return { c, s, done: s.finalGrade !== null, grade: g ? (g.final ? '' : '~') + g.grade : '–', a, st, items: groupItems(items).flatMap(g => g.items), log: c.attendance ? attendanceLog(c.attendance) : [], note: noteFor(c, s, st, fresh) };
+    return { c, s, done: s.finalGrade !== null, grade: g ? (g.final ? '' : '~') + g.grade : '–', items: groupItems(items).flatMap(g => g.items), note: noteFor(c, s, fresh) };
   }));
   const rows = $derived.by(() => { const keep = new Set(ui.shown.map(c => c.code)); return all.filter(r => keep.has(r.c.code)); });
 
@@ -141,45 +133,17 @@
   /** With no scores inside the course, its result is drawn beside the semester's other results. */
   const results = $derived(rows.flatMap((r, i) => (r.s.percentSoFar === null ? [] : [{ i, code: r.c.code, title: r.c.title, pct: Math.min(100, r.s.percentSoFar), grade: r.grade }])));
 
-  /* ── attendance: one dot per class, a row for each month; a missed class is red with a cross ── */
-  let spot = $state<number | null>(null);
-  function spotAt(e: PointerEvent) {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
-    spot = el ? Number(el.dataset.i) : null;
-  }
-  const months = $derived.by(() => {
-    const out: { key: string; name: string; held: number; here: number; days: { k: ClassRecord; i: number }[] }[] = [];
-    (cur?.log ?? []).forEach((k, i) => {
-      const iso = /^\d{4}-\d{2}-\d{2}$/.test(k.date), key = iso ? k.date.slice(0, 7) : '';
-      let m = out.find(x => x.key === key);
-      if (!m) out.push(m = { key, name: iso ? shortDate(k.date).split(' ')[2] : 'All', held: 0, here: 0, days: [] });
-      m.days.push({ k, i });
-      m.held++;
-      if (k.presence !== 'A') m.here++;
-    });
-    return out;
-  });
-  const widest = $derived(Math.max(1, ...months.map(m => m.days.length)));
-  const dateLabel = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? shortDate(d) : d);
-  const presence = (k: ClassRecord) => (k.presence === 'A' ? 'Missed' : 'Present') + (k.own ? ', logged by you' : '');
-  const stripLabel = $derived.by(() => {
-    const log = cur?.log ?? [];
-    if (!log.length) return '';
-    const miss = log.filter(k => k.presence === 'A');
-    return `${log.length} classes from ${dateLabel(log[0].date)} to ${dateLabel(log.at(-1)!.date)}: ${miss.length} missed${miss.length ? ', on ' + miss.map(k => dateLabel(k.date)).join(', ') : ''}.`;
-  });
+  /* ── results of one semester: the one chosen above, else the slider's own, else the latest there is ── */
+  let picked = $state('');
+  $effect(() => { void ui.semester; picked = ''; });
+  const sems = $derived(sortSemesters(Object.values(store?.transcript ?? {})));
+  const shownSem = $derived(sems.find(s => s.semester === picked) ?? sems.find(s => s.semester === ui.semester) ?? sems.at(-1) ?? null);
+  const list = $derived([...(shownSem?.courses ?? [])].sort((a, b) => (GRADE_POINTS[b.grade] ?? -1) - (GRADE_POINTS[a.grade] ?? -1) || (b.percent ?? 0) - (a.percent ?? 0)));
+  const labs = $derived(new Set(list.filter(r => /L$/i.test(r.code) && list.some(o => o !== r && o.title === r.title)).map(r => r.code)));
 
-  /* ── what's next: for the course in focus, and for the student's whole week ── */
-  const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
-  const exam = $derived(cur && current ? upcoming(tt.exams.filter(e => isFor(e, cur.c)), time.now)[0] ?? null : null);
-  const classIn = (courses: typeof tt.courses) => {
-    const n = nextClass(courses, time.now);
-    return n && { title: n.meeting.course.title, room: n.meeting.room, when: n.now ? `Now, until ${clock(n.meeting.end)}` : `${n.inDays === 0 ? 'Today' : n.inDays === 1 ? 'Tomorrow' : DAYS[n.meeting.day]}, ${clock(n.meeting.start)}` };
-  };
-  const next = $derived(cur && current ? classIn(tt.courses.filter(c => isFor(c, cur.c))) : null);
-  const anyClass = $derived(classIn(tt.courses));
-  const owed = $derived(outstanding(allFees()).total);
-  const openSurveys = $derived((store?.surveys ?? []).filter(x => x.state === 'open').length);
+  /* ── one quiet line for the schedule ── */
+  const paper = $derived(upcoming(tt.exams, time.now)[0] ?? null);
+  const lesson = $derived(nextClass(tt.courses, time.now));
 
   /* ── before any score is in: what each grade in this course would do to the CGPA ── */
   const deg = $derived(degree(rec.rollNo, Object.values(store?.transcript ?? {}), Object.values(store?.marks ?? {})));
@@ -192,28 +156,24 @@
   });
   let guess = $state(0);
   $effect(() => { void cur?.c.code; guess = 0; });
-  /* ── the papers still ahead, with this course's picked out ── */
-  const papers = $derived(current ? upcoming(tt.exams, time.now).slice(0, 6) : []);
-
-  /* ── change: when another course comes into focus, GSAP carries the numbers, bars and strip over to it ── */
-  const shown = $state({ marks: 0, att: 0 });
-  let plot = $state<HTMLElement>(), strip = $state<HTMLElement>(), board = $state<HTMLElement>();
+  /* ── change: when another course comes into focus, GSAP carries the number and the bars over to it ── */
+  const shown = $state({ marks: 0 });
+  let plot = $state<HTMLElement>(), board = $state<HTMLElement>();
   let painted = false;
   $effect(() => {
     const r = cur;
     if (!r) return;
-    const m = r.s.percentSoFar ?? 0, a = r.a?.percent ?? 0;
-    untrack(() => tick().then(() => morph(m, a)));
+    const m = r.s.percentSoFar ?? 0;
+    untrack(() => tick().then(() => morph(m)));
   });
-  function morph(m: number, a: number) {
+  function morph(m: number) {
     const first = !painted;
     painted = true;
     const t = (s: number) => (first || still.matches ? 0 : s); // nothing moves on load
-    gsap.to(shown, { marks: m, att: a, duration: t(0.5), ease: 'power2.out', overwrite: true });
+    gsap.to(shown, { marks: m, duration: t(0.5), ease: 'power2.out', overwrite: true });
     if (plot) {
       gsap.to(plot.querySelectorAll('.fill'), { height: (_, el: HTMLElement) => `${Math.max(3, Number(el.dataset.v))}%`, duration: t(0.45), stagger: t(0.03), ease: 'power3.out', overwrite: true });
     }
-    if (strip) gsap.fromTo(strip.querySelectorAll('.dot'), { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: t(0.25), stagger: t(0.006), ease: 'power2.out', overwrite: true });
     if (board) gsap.fromTo(board.querySelectorAll('.who'), { opacity: 0, y: 4 }, { opacity: 1, y: 0, duration: t(0.25), ease: 'power2.out', overwrite: true });
   }
 
@@ -232,14 +192,12 @@
   });
 
   const pct = (x: number | null | undefined) => (x == null ? '–' : fmt(x, 0) + '%');
-  /** "33.4 points below", to stand before what it is measured against. */
-  const gap = (d: number, dp: number) => { const n = fmt(Math.abs(d), dp); return n === '0' ? 'Level with' : `${n} ${n === '1' ? 'point' : 'points'} ${d > 0 ? 'above' : 'below'}`; };
 </script>
 
-<Ruler course={cur && current ? cur.c : null} />
 {#if !store || !store.updatedAt}
   <Help />
 {:else}
+  <DegreePath chosen={shownSem?.semester ?? ''} onchoose={n => (picked = n)} />
   <div class="ov" bind:this={board}>
     <div class="grid">
       <!-- the course that glides into the middle is the one both side panels show -->
@@ -262,7 +220,7 @@
               use:carousel={{ at, key, onpick: (i: number) => (at = i) }}>
               {#each rows as r, i (r.c.code)}
                 <div class="course" data-slide role="option" aria-selected={i === at} tabindex={i === at ? 0 : -1}
-                  aria-label="{r.c.title}, {r.c.code}. Marks {pct(r.s.percentSoFar)}, attendance {r.a ? pct(r.a.percent) : 'not recorded'}. {r.note.word}: {r.note.text}"
+                  aria-label="{r.c.title}, {r.c.code}. Marks {pct(r.s.percentSoFar)}, {r.c.marks.credits ?? 'unknown'} credit hours. {r.note.word}: {r.note.text}"
                   onclick={() => (at = i)} onkeydown={e => key_(e, i)}>
                   <div class="ctop">
                     <span class="code">{r.c.code}</span>
@@ -271,7 +229,7 @@
                   <h3>{r.c.title}</h3>
                   <dl class="cells">
                     <div><dt>Marks</dt><dd class="num">{pct(r.s.percentSoFar)}</dd></div>
-                    <div><dt>Attendance</dt><dd class="num">{r.a ? pct(r.a.percent) : '–'}</dd></div>
+                    <div><dt>Credit hours</dt><dd class="num">{r.c.marks.credits ?? '–'}</dd></div>
                     {#if r.done}<div><dt>Grade</dt><dd>{r.grade}</dd></div>{:else}<div><dt>Graded</dt><dd class="num">{fmt(r.s.covered, 0)} of 100</dd></div>{/if}
                   </dl>
                   <p class="note"><b class="state {r.note.tone}">{r.note.word}.</b> {r.note.text}</p>
@@ -362,96 +320,36 @@
           {/if}
         </section>
 
-        <!-- attendance for the course in focus -->
-        <section class="panel att" aria-labelledby="at-h">
-          <header class="phead">
-            <h2 id="at-h">{!cur.a && papers.length ? 'Papers' : 'Attendance'}</h2>
-            <p class="who">{cur.c.code}</p>
-            {#if cur.a || current}<button class="round" use:pressable onclick={() => (!cur.a && papers.length ? ui.go('exams') : ui.go('attendance', cur.c.code))} aria-label={!cur.a && papers.length ? 'Open exams' : `Open ${cur.c.title} attendance`}><Icon name="open" size={17} /></button>{/if}
-          </header>
-          {#if cur.a && cur.st}
-            {#if cur.log.length}
-              <figure class="strip" bind:this={strip}>
-                <div class="months" style="--rows:{months.length}; --most:{widest}" role="img" aria-label={stripLabel} onpointermove={spotAt} onpointerleave={() => (spot = null)}>
-                  {#each months as m, r (m.key)}
-                    <div class="month">
-                      <span class="mname">{m.name}</span>
-                      <span class="dots">
-                        {#each m.days as { k, i }, n}
-                          <span class="day" data-i={i} class:on={spot === i}>
-                            <span class="dot" class:miss={k.presence === 'A'}>{#if k.presence === 'A'}<Icon name="x" size={12} />{/if}</span>
-                            {#if spot === i}<span class="tip" class:under={r < 2} class:flip={n >= widest / 2}><b>{dateLabel(k.date)}</b><span>{presence(k)}</span></span>{/if}
-                          </span>
-                        {/each}
-                      </span>
-                      <span class="mcount num">{m.held ? `${m.here} of ${m.held}` : ''}</span>
-                    </div>
-                  {/each}
-                </div>
-                <figcaption>
-                  <span><i class="dot"></i>Present</span>
-                  <span><i class="dot miss"><Icon name="x" size={12} /></i>Missed</span>
-                </figcaption>
-              </figure>
-            {/if}
-            <div class="big">
-              <b class="num">{fmt(shown.att, 0)}%</b>
-              <p class="than"><b class="state {cur.st.tone} num">{gap(cur.a.percent - limit, 0)}</b>the {limit}% limit</p>
-            </div>
-          {:else if papers.length}
-            <ul class="papers">{#each papers as e (e.code + e.kind)}<li class:on={isFor(e, cur.c)}><b class="num">{shortDate(e.date).split(' ').slice(0, 2).join(' ')}</b><span>{e.title || e.code}</span><span class="num t">{clock(e.start)}</span></li>{/each}</ul>
-            <div class="base"><p class="small muted">Attendance</p><p><b class="state">None recorded for {cur.c.code}.</b> Log your classes to see how many you can miss.</p><button class="btn act" onclick={() => ui.go('attendance', cur.c.code)}>Log classes</button></div>
-          {:else}
-            <p class="empty">{current ? `Teachers have not posted attendance for ${cur.c.code}. Log your classes yourself to see how many you can still miss.` : `No attendance was recorded for ${cur.c.code}.`}</p>
-            {#if current}<button class="btn act" onclick={() => ui.go('attendance', cur.c.code)}>Log classes</button>{/if}
-          {/if}
-          {#if (cur.a && cur.st) || (!papers.length && exam) || next}
-            <div class="base">
-              {#if cur.a && cur.st}
-            <dl class="cells">
-              <div><dt>Missed</dt><dd class="num">{cur.a.held - cur.a.present} of {cur.a.held}</dd></div>
-              {#if !current}{:else if cur.a.belowThreshold}<div><dt>Attend next</dt><dd class="num">{cur.a.needToAttend} {cur.a.needToAttend === 1 ? 'class' : 'classes'}{#if cur.a.needToAttend > 1}<span class="sub">in a row</span>{/if}</dd></div>
-              {:else}<div><dt>Can still miss</dt><dd class="num">{cur.a.canMiss} {cur.a.canMiss === 1 ? 'class' : 'classes'}</dd></div>{/if}
-              <div><dt>Limit</dt><dd class="num">{limit}%</dd></div>
-            </dl>
-              {/if}
-          {#if exam || next}
-            <ul class="next">
-              {#if exam && (cur.a || !papers.length)}
-                <li><button use:pressable={0.98} onclick={() => ui.go('exams')}>
-                  <span class="txt"><span class="k">Exam · {inDays(daysUntil(exam.date, time.now))}</span><span class="v num">{shortDate(exam.date)} · {clock(exam.start)}{exam.room ? ` · ${exam.room}` : ''}</span></span><Icon name="chevron" size={15} />
-                </button></li>
-              {/if}
-              {#if next}
-                <li><button use:pressable={0.98} onclick={() => ui.go('timetable')}>
-                  <span class="txt"><span class="k">Next class</span><span class="v num">{next.when}{next.room ? ` · ${next.room}` : ''}</span></span><Icon name="chevron" size={15} />
-                </button></li>
-              {/if}
+        <!-- a semester's results; the course in focus is picked out when it is one of them -->
+        <section class="panel res" aria-labelledby="rs-h">
+          <header class="phead"><h2 id="rs-h">Results</h2><p>{shownSem?.semester ?? ''}</p>
+            {#if shownSem}<button class="round" use:pressable onclick={() => { ui.chosenSemester = shownSem.semester; ui.go('marks'); }} aria-label="Open {shownSem.semester} marks"><Icon name="open" size={17} /></button>{/if}</header>
+          {#if shownSem}
+            <ul class:few={list.length < 9}>
+              {#each list as r (r.code)}
+                <li class:on={shownSem.semester === ui.semester && r.code === cur.c.code}><span>{r.title}{#if labs.has(r.code)}<small>&nbsp;lab</small>{/if}</span><span class="num p">{r.percent === null ? '' : Math.round(r.percent) + '%'}</span><b>{r.grade}</b></li>
+              {/each}
             </ul>
-          {/if}
-            </div>
-          {/if}
+          {:else}<p class="empty">Your results are listed here once the LMS has them.</p>{/if}
         </section>
       {/if}
     </div>
   </div>
 
-  <div class="low"><Semesters /><Degree /></div>
+  <DashCards />
 
-  <div class="facts">
-    <button onclick={() => ui.go('timetable')}><span class="k">Next class{anyClass ? ` · ${anyClass.when}` : ''}</span><b>{anyClass ? anyClass.title : 'Add your timetable'}</b></button>
-    <button onclick={() => ui.go('fees')}><span class="k">Fees</span><b class="num">{owed ? `${rupees(owed)} to pay` : allFees().length ? 'Nothing to pay' : 'Check your fees'}</b></button>
-    <button onclick={() => ui.go('surveys')}><span class="k">Course surveys</span><b>{!store.surveys ? 'After your next save' : openSurveys ? `${openSurveys} to fill in` : 'Nothing to fill in'}</b></button>
-    <button onclick={() => ui.go('requests')}><span class="k">Student requests</span><b>{!store.dues?.requests ? 'After your next save' : store.dues.requests.length ? `${store.dues.requests.length} on the LMS` : 'None filed'}</b></button>
-  </div>
+  <p class="quiet">
+    <button onclick={() => ui.go('exams')}>Next paper <b>{paper ? `${shortDate(paper.date)}, ${paper.title || paper.code}` : 'add your date sheet'}</b></button>
+    <button onclick={() => ui.go('timetable')}>Next class <b>{lesson ? `${lesson.now ? `now, until ${clock(lesson.meeting.end)}` : `${lesson.inDays === 0 ? 'today' : lesson.inDays === 1 ? 'tomorrow' : DAYS[lesson.meeting.day]}, ${clock(lesson.meeting.start)}`}, ${lesson.meeting.course.title}` : 'add your timetable'}</b></button>
+  </p>
 {/if}
 
 <style>
   /* ── layout: phones stack the carousel (a row you swipe) over the two panels; wide screens put it between them ── */
-  .ov { container-type: inline-size; --fold: clamp(470px, calc(100dvh / var(--zoom, 1) - var(--above, 220px)), 600px); }
-  .grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'mid' 'marks' 'att'; }
+  .ov { container-type: inline-size; --fold: clamp(520px, calc(100dvh / var(--zoom, 1) - var(--above, 220px)), 600px); }
+  .grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'mid' 'marks' 'res'; }
   .mid { grid-area: mid; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .marks { grid-area: marks; } .att { grid-area: att; }
+  .marks { grid-area: marks; } .res { grid-area: res; }
   h2 { font-size: var(--fs-lg); font-weight: 600; letter-spacing: -0.02em; }
   .empty { color: var(--text-2); padding: 8px 4px; }
   .round { flex: none; width: max(40px, var(--hit)); height: max(40px, var(--hit)); display: grid; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--btn-bg); color: var(--text); transition: background-color 0.15s ease-out; }
@@ -477,29 +375,21 @@
   .if b { position: absolute; left: -8px; right: -8px; bottom: calc(100% + 3px); font-size: var(--fs-sm); text-align: center; letter-spacing: -0.02em; }
   .gr { font-weight: 600; text-align: center; color: var(--text-2); }
   [aria-checked='true'] .gr { color: var(--text); }
-  .papers { flex: 1; list-style: none; margin: 0 -10px; padding: 0; }
-  .papers li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 8px 10px; border-radius: var(--r); line-height: 1.35; }
-  .papers li.on { background: var(--text); color: var(--surface); }
-  .papers .t { font-size: var(--fs-sm); color: var(--text-2); }
-  .papers .on .t { color: inherit; }
   .base .act { margin-top: 10px; }
-  /* under the board: the whole degree, then where everything else stands */
-  .low { container-type: inline-size; display: grid; gap: 24px; margin-top: 24px; }
-  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 24px; border-block: 1px solid var(--border-strong); }
-  .facts button { display: grid; align-content: start; gap: 1px; min-height: 60px; padding: 11px 20px; border: 0; background: none; text-align: left; }
-  .facts button + button { border-left: 1px solid var(--border-strong); }
-  .facts button:first-child { padding-left: 6px; }
-  .facts .k { font-size: var(--fs-sm); color: var(--text-3); }
-  .facts b { font-size: var(--fs-md); line-height: 1.35; }
-  .facts button:hover b { text-decoration: underline; text-underline-offset: 3px; }
-  @media (min-width: 1180px) { .low { grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); } }
-  @media (max-width: 760px) {
-    .low { gap: 16px; margin-top: 16px; }
-    .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .facts button { padding: 10px 12px; }
-    .facts button:nth-child(odd) { padding-left: 6px; border-left: 0; }
-    .facts button:nth-child(n + 3) { border-top: 1px solid var(--border-strong); }
-  }
+  /* a semester's results */
+  .res .phead p { margin-right: auto; color: var(--text-2); font-size: var(--fs-md); }
+  .res ul { flex: 1; display: flex; flex-direction: column; justify-content: space-between; list-style: none; margin: -4px -10px -8px; padding: 0; }
+  .res .few { justify-content: flex-start; gap: 8px; }
+  .res li { display: grid; grid-template-columns: minmax(0, 1fr) auto 24px; gap: 10px; align-items: baseline; padding: 4px 10px; border-radius: var(--r-xs); line-height: 1.3; }
+  .res li.on { background: var(--text); color: var(--surface); }
+  .res small { font-size: inherit; color: var(--text-3); }
+  .res .p { font-size: var(--fs-sm); color: var(--text-2); }
+  .res .on :is(small, .p) { color: inherit; }
+  .res li b { text-align: right; }
+  .quiet { display: flex; flex-wrap: wrap; gap: 4px 32px; margin: 22px 4px 0; padding-top: 10px; border-top: 1px solid var(--border-strong); }
+  .quiet button { min-height: var(--hit); padding: 0; border: 0; background: none; color: var(--text-2); text-align: left; }
+  .quiet b { font-weight: 500; color: var(--text); }
+  .quiet button:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .act { align-self: start; }
 
   /* ── carousel ── */
@@ -537,11 +427,8 @@
   .who { margin: 0 auto 0 0; color: var(--text-2); font-size: var(--fs-md); }
   /* the figures behind the big number: a recessed foot across the panel, so the chart and the number are read first */
   .base { margin: 2px calc(var(--pad) * -1) calc(var(--pad) * -1); padding: 14px var(--pad) var(--pad); border-top: 1px solid var(--border); border-radius: 0 0 calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px); background: var(--surface-2); }
-  .base .cells + .next { margin-top: 12px; }
   /* with no chart or number above it, the foot still sits at the bottom of the panel */
   .panel > :not(.big) + .base { margin-top: auto; }
-  .base > .next:first-child { border-top: 0; }
-  .base > .next:first-child button { padding-top: 0; min-height: 44px; }
   .panel .cells > div { padding-inline: 10px; }
   .panel .cells > div:first-child { padding-left: 0; }
   .panel .cells > div:last-child { padding-right: 0; }
@@ -575,45 +462,16 @@
   .tip span { color: var(--tip-text-2); }
   .plot > .tip.plain { left: 0; padding: 0; background: none; box-shadow: none; color: var(--text-2); font-size: var(--fs-sm); }
 
-  /* attendance: a dot per class in rows by month. The dots take the size that fits both the row and the height */
-  .strip { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; margin: 0; }
-  .months { container-type: size; flex: 1; min-height: calc(var(--rows) * 18px); max-height: calc(var(--rows) * 34px); display: flex; flex-direction: column; justify-content: space-between; }
-  .month { --d: min(24px, 100cqh / var(--rows) - 4px, (100cqw - 88px) / var(--most) - 4px); display: grid; grid-template-columns: 32px 1fr 52px; align-items: center; font-size: var(--fs-sm); line-height: 1; }
-  .mname { color: var(--text-2); }
-  .mcount { color: var(--text-3); text-align: right; }
-  .dots { display: flex; }
-  .day { position: relative; padding: 2px; }
-  .dot { display: grid; place-items: center; width: var(--d); height: var(--d); border-radius: 50%; background: var(--text-3); color: var(--surface); }
-  .dot.miss { background: var(--bad-fill); }
-  .dot > :global(svg) { width: 52%; height: 52%; }
-  .day.on .dot { outline: 2px solid var(--text); outline-offset: 1px; }
-  .day .tip { bottom: calc(100% + 4px); left: 0; display: grid; }
-  .day .tip.flip { left: auto; right: 0; }
-  .day .tip.under { bottom: auto; top: calc(100% + 4px); }
-  figcaption { --d: 14px; display: flex; gap: 16px; font-size: var(--fs-sm); color: var(--text-2); }
-  figcaption > span { display: inline-flex; align-items: center; gap: 6px; }
-
-  /* what's next: rows that open the date sheet or the timetable */
-  .next { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
-  .next li + li { border-top: 1px solid var(--border); }
-  .next button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 52px; padding: 8px 0 0; border: 0; background: none; text-align: left; }
-  .txt { display: grid; line-height: 1.35; }
-  .next .k { color: var(--text-3); font-size: var(--fs-sm); }
-  .next .v { font-weight: 500; }
-  .next button > :global(svg) { color: var(--text-3); }
-  .next button:hover .v { text-decoration: underline; text-underline-offset: 3px; }
-
   @container (max-width: 639px) {
     .plot { flex: none; height: 220px; }
-    .strip { flex: none; } .months { flex: none; height: calc(var(--rows) * 30px); }
   }
   @container (min-width: 640px) {
-    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'mid mid' 'marks att'; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'mid mid' 'marks res'; }
     .course { width: min(56%, 440px); }
   }
   @container (min-width: 960px) {
-    .grid { column-gap: 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) minmax(0, 0.96fr); grid-template-areas: 'marks mid att'; grid-template-rows: var(--fold); }
-    /* the chart and the strip give way, so moving between courses never changes the board's height */
+    .grid { column-gap: 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) minmax(0, 0.96fr); grid-template-areas: 'marks mid res'; grid-template-rows: var(--fold); }
+    /* the chart gives way, so moving between courses never changes the board's height */
     .panel { min-height: 0; overflow-y: auto; }
     .marks .cells { min-height: 62px; }
     .mid { padding-top: calc(var(--pad) - 4px); }

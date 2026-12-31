@@ -70,29 +70,14 @@
   });
 
   type Item = { id: Page; label: string; icon: IconName };
-  const groups: { title: string; items: Item[] }[] = [
-    { title: '', items: [{ id: 'overview', label: 'Overview', icon: 'home' }] },
-    { title: 'Records', items: [
-      { id: 'marks', label: 'Marks', icon: 'marks' },
-      { id: 'attendance', label: 'Attendance', icon: 'calendar' },
-      { id: 'gpa', label: 'GPA', icon: 'gpa' },
-      { id: 'fees', label: 'Fees', icon: 'fees' },
-      { id: 'surveys', label: 'Surveys', icon: 'surveys' },
-      { id: 'requests', label: 'Requests', icon: 'requests' }
-    ] },
-    { title: 'Schedule', items: [
-      { id: 'timetable', label: 'Timetable', icon: 'timetable' },
-      { id: 'exams', label: 'Exams', icon: 'sheet' }
-    ] }
+  const MAIN: Item[] = [
+    { id: 'overview', label: 'Overview', icon: 'home' }, { id: 'marks', label: 'Marks', icon: 'marks' }, { id: 'gpa', label: 'GPA', icon: 'gpa' },
+    { id: 'fees', label: 'Fees', icon: 'fees' }, { id: 'surveys', label: 'Surveys', icon: 'surveys' }, { id: 'requests', label: 'Requests', icon: 'requests' }
   ];
-  const TABS: Item[] = [
-    { id: 'overview', label: 'Overview', icon: 'home' }, { id: 'marks', label: 'Marks', icon: 'marks' },
-    { id: 'attendance', label: 'Attendance', icon: 'calendar' }, { id: 'timetable', label: 'Timetable', icon: 'timetable' }
-  ];
-  const MORE: Item[] = [
-    { id: 'gpa', label: 'GPA', icon: 'gpa' }, { id: 'fees', label: 'Fees', icon: 'fees' }, { id: 'surveys', label: 'Surveys', icon: 'surveys' }, { id: 'requests', label: 'Requests', icon: 'requests' }, { id: 'exams', label: 'Exams', icon: 'sheet' },
-    { id: 'updates', label: 'Updates', icon: 'bell' }, { id: 'settings', label: 'Settings', icon: 'settings' }, { id: 'help', label: 'Help & setup', icon: 'help' }
-  ];
+  /** Secondary: smaller and quieter, under the rest. */
+  const LESS: Item[] = [{ id: 'timetable', label: 'Timetable', icon: 'timetable' }, { id: 'exams', label: 'Exams', icon: 'sheet' }, { id: 'attendance', label: 'Attendance', icon: 'calendar' }];
+  const TABS = MAIN.slice(0, 4);
+  const MORE: Item[] = [...MAIN.slice(4), { id: 'updates', label: 'Updates', icon: 'bell' }, { id: 'settings', label: 'Settings', icon: 'settings' }, { id: 'help', label: 'Help & setup', icon: 'help' }];
   const tabIndex = $derived(TABS.findIndex(t => t.id === ui.page));
   const TITLE: Record<Page, string> = {
     overview: 'Overview', marks: 'Marks', attendance: 'Attendance', gpa: 'GPA', dmc: 'Print DMC', fees: 'Fees and dues', surveys: 'Course surveys', requests: 'Student requests', timetable: 'Timetable',
@@ -106,7 +91,7 @@
   };
   /* the selected nav item and tab, for the gliding highlight */
   let side = $state<HTMLElement>(), tabs = $state<HTMLElement>();
-  const sideOn = $derived.by(() => { void ui.page; return side?.querySelector<HTMLElement>(`[data-id="${ui.page}"]`) ?? null; });
+  const sideOn = $derived.by(() => { void ui.page; return side?.querySelector<HTMLElement>(`[data-id="${ui.page === 'dmc' ? 'gpa' : ui.page}"]`) ?? null; });
   const tabOn = $derived.by(() => { void ui.page; void ui.menuOpen; return tabs?.querySelector<HTMLElement>(tabIndex >= 0 ? `[data-id="${ui.page}"]` : '[data-id="more"]') ?? null; });
   const searchable = $derived(['overview', 'marks', 'attendance'].includes(ui.page));
 
@@ -124,19 +109,19 @@
 {:else}
 <div class="app">
   <!-- desktop: navigation sits straight on the canvas; a charcoal pill glides to the page you are on -->
+  {#snippet link(it: Item, size: number)}
+    <button class="item" data-id={it.id} aria-current={ui.page === it.id || (it.id === 'gpa' && ui.page === 'dmc') ? 'page' : undefined} onclick={() => ui.go(it.id)} use:pressable={0.97}>
+      <Icon name={it.icon} {size} /> <span>{it.label}</span>
+      {#if it.id === 'surveys' && openSurveys}<span class="todo-n num">{openSurveys}<span class="sr"> open</span></span>{/if}
+    </button>
+  {/snippet}
   <aside class="side" aria-label="Main navigation" bind:this={side}>
     <button class="brand" onclick={() => ui.go('overview')} use:pressable>uetrecords<i aria-hidden="true"></i></button>
     <span class="hl" aria-hidden="true" use:glide={sideOn}></span>
     <nav class="nav">
-      {#each groups as g}
-        {#if g.title}<span class="group">{g.title}</span>{/if}
-        {#each g.items as it}
-          <button class="item" data-id={it.id} aria-current={ui.page === it.id ? 'page' : undefined} onclick={() => ui.go(it.id)} use:pressable={0.97}>
-            <Icon name={it.icon} size={18} /> <span>{it.label}</span>
-            {#if it.id === 'surveys' && openSurveys}<span class="todo-n num">{openSurveys}<span class="sr"> open</span></span>{/if}
-          </button>
-        {/each}
-      {/each}
+      {#each MAIN as it}{@render link(it, 18)}{/each}
+      <span class="group">Schedule and attendance</span>
+      <div class="less">{#each LESS as it}{@render link(it, 15)}{/each}</div>
     </nav>
     <div class="nav foot">
       <button class="item" data-id="updates" aria-current={ui.page === 'updates' ? 'page' : undefined} onclick={() => ui.go('updates')} use:pressable={0.97}>
@@ -230,6 +215,8 @@
           {#if it.id === 'updates' && unseen}<span class="count num">{unseen}<span class="sr"> new</span></span>{/if}
         </button>
       {/each}
+      <span class="group">Schedule and attendance</span>
+      <div class="less pair">{#each LESS as it}<button class="item" aria-current={ui.page === it.id ? 'page' : undefined} onclick={() => ui.go(it.id)}><Icon name={it.icon} size={15} /> <span>{it.label}</span></button>{/each}</div>
       <div class="me">
         <span class="avatar" aria-hidden="true"><Avatar /></span>
         <span class="who"><b class="num">{rec.rollNo}</b>
@@ -254,7 +241,7 @@
   .hl { position: absolute; top: 0; left: 0; z-index: 0; border-radius: 999px; background: var(--ink); box-shadow: var(--shadow); pointer-events: none; opacity: 0; }
   .nav { position: relative; z-index: 1; display: grid; gap: 2px; }
   .side .nav:not(.foot) { flex: 1; align-content: start; overflow-y: auto; margin-top: 12px; }
-  .group { padding: 14px 14px 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--text-3); }
+  .group { margin-top: 10px; border-top: 1px solid var(--border); padding: 12px 14px 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--text-3); }
   .item { position: relative; display: flex; align-items: center; gap: 12px; min-height: max(42px, var(--hit)); padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--text-2); font-weight: 500; text-align: left; transition: background-color 0.15s ease-out, color 0.15s ease-out; }
   .item:hover { color: var(--text); background: var(--surface-2); }
   .side .item[aria-current='page'] { color: var(--on-ink); background: none; }
@@ -262,6 +249,19 @@
   .item span:first-of-type { flex: 1; }
   .count { min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--alert-bg); color: var(--on-alert); font-size: var(--fs-xs); font-weight: 600; display: grid; place-items: center; }
   .todo-n { font-size: var(--fs-sm); font-weight: 600; }
+  .less { display: grid; }
+  .less .item { min-height: max(34px, var(--hit)); font-size: var(--fs-sm); color: var(--text-3); }
+  .less .item:hover { color: var(--text); }
+  .less .item[aria-current='page'] { color: inherit; }
+  .side .less .item[aria-current='page'] { color: var(--on-ink); }
+  .less.pair { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+  .less.pair .item { padding: 0 10px; gap: 8px; }
+  /* short laptop screens: the whole menu fits without scrolling */
+  @media (max-height: 800px) and (pointer: fine) {
+    .side .nav { gap: 0; } .side .nav:not(.foot) { margin-top: 4px; }
+    .side .item { min-height: 36px; } .side .less .item { min-height: 30px; }
+    .side .group { margin-top: 6px; padding-top: 8px; }
+  }
   .foot { padding-top: 8px; border-top: 1px solid var(--border); }
   .me { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 12px 8px 4px; border-top: 1px solid var(--border); }
   .avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); box-shadow: inset 0 0 0 1.5px var(--text); font-size: var(--fs-sm); font-weight: 600; flex: none; }

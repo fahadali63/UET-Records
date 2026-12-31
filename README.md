@@ -11,7 +11,7 @@ This is a student project. It is not an official UET service.
 
 | Page | |
 |---|---|
-| **Overview** | The next 4 weeks on a ruler, a carousel of your courses with what each grade would do to your CGPA, results by semester, and your degree as one dot per credit hour |
+| **Overview** | Your CGPA and whole degree side by side, a carousel of your courses with what each grade would do to your CGPA, results, fees, grades and surveys |
 | **Marks** | Results and assessment weights, your own scores, and what you need on the rest for a target grade |
 | **Attendance** | How many more classes you can miss at UET's 75% minimum; log the classes teachers don't post |
 | **GPA** | SGPA and CGPA by semester, transcript, a what-if calculator, and the average you need to finish at a CGPA you choose |
@@ -68,7 +68,7 @@ You check the list before anything is added. Rows that can't be read are listed,
 
 ## Reminders
 
-- **Add to calendar** on the Overview saves your exams, fee deadlines, surveys and classes as one `.ics` file with alerts.
+- **Add to calendar** on the Exams and Timetable pages saves your exams, fee deadlines, surveys and classes as one `.ics` file with alerts.
   Any calendar app opens it, and your phone then reminds you with this app closed.
 - **The extension** notifies you 3 days before, 1 day before and on the day, and when something new is saved from the LMS.
   Turn it off in its popup.

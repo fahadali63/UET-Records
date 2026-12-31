@@ -38,6 +38,24 @@ export function planFor(d: Degree, target: number): Plan | null {
   const need = (target * all - d.points) / hours;
   return { state: need <= 0 ? 'reached' : need > 4.0005 ? 'impossible' : 'possible', need: Math.max(0, need), best, hours };
 }
+/** The CGPA to aim for: the student's own, or the next tenth above where they are. */
+export const aimFor = (d: Degree, own?: number) => own ?? (!d.counted ? 3 : Math.min(4, Math.max(2, Math.ceil((d.points / d.counted + 0.001) * 10) / 10)));
+/** Never more promising than the truth: 3.641 needed is shown as 3.65. */
+export const roundUp = (x: number) => (Math.ceil(x * 100 - 1e-6) / 100).toFixed(2);
+/** The semesters still ahead, starting with the one running now, with the credit hours left spread over them (at most 18 each). */
+export function pathAhead(d: Degree, last: string, running: string): { semester: string; credits: number; now: boolean }[] {
+  const out: { semester: string; credits: number; now: boolean }[] = [];
+  let at = last;
+  if (d.now) { at = running; out.push({ semester: running, credits: d.now, now: true }); }
+  const left = d.left ?? 0, n = Math.ceil(left / 18);
+  for (let i = 0; i < n; i++) {
+    const m = at.match(/^(Fall|Spring|Summer) (\d{4})$/);
+    if (!m) break;
+    at = m[1] === 'Fall' ? `Spring ${+m[2] + 1}` : `Fall ${m[2]}`;
+    out.push({ semester: at, credits: Math.floor(left / n) + (i < left % n ? 1 : 0), now: false });
+  }
+  return out;
+}
 /** The CGPA after one more course with each grade. */
 export function afterCourse(d: Degree, credits: number, grades: string[]): { grade: string; cgpa: number }[] {
   return grades.map(grade => ({ grade, cgpa: (d.points + GRADE_POINTS[grade] * credits) / (d.counted + credits) }));

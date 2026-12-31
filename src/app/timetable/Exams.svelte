@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CalendarButton from './CalendarButton.svelte';
   import ExamForm from './ExamForm.svelte';
   import ImportSheet from './ImportSheet.svelte';
   import PosterButton from './PosterButton.svelte';
@@ -20,6 +21,7 @@
   <button class="btn primary" onclick={() => (form = { exam: {}, editing: false })}>Add exam</button>
   <button class="btn" onclick={() => (importing = true)}>Import date sheet</button>
   {#if tt.exams.length}
+    <CalendarButton />
     <PosterButton kind="exams" />
     <button class="btn" onclick={() => download('uet-exams.csv', examsCsv(tt.exams))} title="Classmates can import this file">CSV</button>
   {/if}
